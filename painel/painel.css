@@ -1,0 +1,110 @@
+/* Painel do CNEFE. Tokens, fontes, navegação e rodapé vêm de ../exemplo/demo.css (identidade do
+   portfólio). Aqui só o que é do painel, com prefixo bi- para não colidir com a demo. */
+:root {
+  /* Rampa sequencial (azul), clara → escura no tema claro. */
+  --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #0f4a96;
+  --barra: var(--accent-fill);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    /* No escuro a rampa inverte: pouco = perto da superfície, muito = claro. */
+    --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #b6d5f8;
+  }
+}
+:root[data-theme="dark"] {
+  --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #b6d5f8;
+}
+
+/* Filtros: uma linha, fixa no topo ao rolar. */
+.bi-filtros { position: sticky; top: 0; z-index: 900; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-block: 1px solid var(--line); }
+.bi-filtros-in { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1rem; padding-top: .75rem; padding-bottom: .75rem; }
+.bi-campo label { display: block; font: 400 .72rem/1.4 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: .2rem; }
+.bi-campo select, .bi-campo input {
+  min-height: 2.75rem; padding: .5rem .75rem; border-radius: .7rem; border: 1px solid var(--line-ctl);
+  background: var(--card); color: var(--ink); font: inherit; font-size: .9375rem; width: 100%;
+}
+.bi-campo select { min-width: 12rem; }
+.bi-campo-largo { flex: 1 1 16rem; max-width: 26rem; }
+.bi-escopo { margin-left: auto; font-size: .875rem; color: var(--muted); align-self: center; }
+.bi-escopo b { color: var(--ink); font-weight: 500; }
+
+.bi { padding-top: 1.75rem; padding-bottom: 3rem; }
+.bi[aria-busy="true"] .bi-kpis::before { content: "Carregando os agregados…"; color: var(--muted); }
+.bi-aviso { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--st-amarelo);
+  border-radius: .75rem; padding: .75rem 1rem; margin-bottom: 1rem; font-size: .9375rem; }
+
+/* KPIs */
+.bi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .75rem; }
+@media (min-width: 72em) { .bi-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+.bi-kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; box-shadow: var(--shadow); min-width: 0; }
+.bi-kpi dt { font: 400 .72rem/1.35 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.bi-kpi dd { font-family: var(--serif); font-size: clamp(1.6rem, 2.4vw, 2.1rem); line-height: 1.1; letter-spacing: -.02em; margin-top: .35rem; font-variant-numeric: tabular-nums; }
+.bi-kpi small { display: block; font-size: .8125rem; color: var(--muted); margin-top: .2rem; }
+
+/* Grade de cartões */
+.bi-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.bi-largo, .bi-mapa { grid-column: 1 / -1; }
+@media (min-width: 64em) {
+  .bi-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bi-mapa { grid-column: 1 / 3; grid-row: span 3; }
+}
+@media (max-width: 44em) { .bi-grade { grid-template-columns: minmax(0, 1fr); } }
+.bi-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.2rem 1.2rem; box-shadow: var(--shadow); min-width: 0; }
+.bi-card h2 { font-family: var(--sans); font-weight: 600; font-size: 1.0625rem; letter-spacing: -.005em; }
+.bi-sub { font-size: .8125rem; color: var(--muted); margin-top: .2rem; line-height: 1.45; }
+.bi-card-topo { margin-bottom: .875rem; }
+
+/* Mapa */
+.bi-mapa { display: flex; flex-direction: column; }
+.bi-mapa-caixa { position: relative; flex: 1; min-height: 22rem; aspect-ratio: 1.05; }
+@media (min-width: 64em) { .bi-mapa-caixa { aspect-ratio: auto; min-height: 30rem; } }
+.bi-mapa canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.bi-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-top: .75rem; font: 400 .75rem var(--mono); color: var(--muted); }
+.bi-legenda .passo { display: inline-flex; align-items: center; gap: .3rem; }
+.bi-legenda i { width: .9rem; height: .9rem; border-radius: .2rem; display: inline-block; }
+
+/* Barras horizontais (SVG): rótulo à esquerda, valor à direita, uma cor só. */
+.bi-barras svg { width: 100%; height: auto; display: block; overflow: visible; }
+.bi-barras .rot { fill: var(--ink); font: 400 12.5px var(--sans); }
+.bi-barras .val { fill: var(--muted); font: 400 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.bi-barras .trilho { fill: var(--bg-2); }
+.bi-barras .barra { fill: var(--barra); }
+.bi-barras .linha:hover .barra, .bi-barras .linha:focus-visible .barra { fill: var(--accent-fill-2); }
+.bi-barras .linha { outline: none; }
+.bi-barras .alvo { fill: transparent; }
+
+/* Tabelas */
+.bi-tabela-rola { overflow-x: auto; margin-inline: -.25rem; padding-inline: .25rem; }
+.bi-tabela { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.bi-tabela th, .bi-tabela td { padding: .45rem .6rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.bi-tabela th:first-child, .bi-tabela td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); z-index: 1; }
+.bi-tabela thead th { font: 400 .7rem/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); vertical-align: bottom; white-space: normal; min-width: 5.5rem; }
+.bi-tabela thead th:first-child { min-width: 9rem; }
+.bi-tabela thead button { all: unset; cursor: pointer; display: inline-flex; gap: .25rem; align-items: center; }
+.bi-tabela thead button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .25rem; }
+.bi-tabela thead th[aria-sort] button::after { content: "↓"; color: var(--accent); }
+.bi-tabela thead th[aria-sort="ascending"] button::after { content: "↑"; }
+.bi-tabela tbody tr { cursor: pointer; }
+.bi-tabela tbody tr:hover td { background-color: var(--bg-2); }
+.bi-tabela tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.bi-tabela td small { color: var(--muted); font: 400 .72rem var(--mono); margin-left: .35rem; }
+/* Mapa de calor: fundo pela intensidade dentro da coluna; o texto fica na cor de texto. */
+.bi-calor td[data-t] { background: color-mix(in srgb, var(--seq-4) calc(var(--t) * 42%), var(--card)); }
+.bi-calor tbody tr:hover td[data-t] { background: color-mix(in srgb, var(--seq-4) calc(var(--t) * 42% + 8%), var(--card)); }
+.bi-mais { margin-top: .875rem; }
+
+.bi-notas { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+.bi-notas h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.05; letter-spacing: -.02em; }
+
+/* Tooltip compartilhado */
+.bi-tooltip { position: fixed; z-index: 1000; pointer-events: none; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line-2); border-radius: .6rem; padding: .5rem .7rem; box-shadow: var(--shadow);
+  font-size: .8125rem; line-height: 1.4; max-width: 18rem; font-variant-numeric: tabular-nums; }
+.bi-tooltip b { font-weight: 600; }
+.bi-tooltip span { color: var(--muted); }
+
+@media (forced-colors: active) {
+  .bi-barras .barra { fill: CanvasText; }
+  .bi-calor td[data-t] { background: Canvas; }
+}
