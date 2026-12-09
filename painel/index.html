@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candeia | Painel do CNEFE 2022</title>
+<meta name="description" content="Painel interativo com os endereços do CNEFE, Censo 2022 (IBGE): espécie, qualidade da coordenada, número de porta, quadra e lote, CEP e tipos de logradouro por UF e município.">
+<meta name="author" content="Lucas Rikelmi">
+<link rel="canonical" href="https://candeia.lucasrikelmi.dev/painel/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://candeia.lucasrikelmi.dev/painel/">
+<meta property="og:title" content="Candeia | Painel do CNEFE 2022">
+<meta property="og:description" content="Os endereços do Censo 2022 por UF e município, num painel que roda inteiro no navegador.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fa" data-default="#f7f8fa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e12" data-default="#0b0e12">
+<script>
+  (function () {
+    var r = document.documentElement; r.classList.add("js");
+    var c = document.cookie.match(/(?:^|; )tema=(light|dark)/);
+    if (c) r.dataset.theme = c[1];
+  })();
+</script>
+<link rel="icon" href="../pipeline/pagina/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../pipeline/pagina/fontes/instrument-serif-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../pipeline/pagina/fontes/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="dados/cnefe2022.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="../exemplo/demo.css">
+<link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<a class="skip" href="#filtros">Pular para os filtros</a>
+
+<nav class="wrap topo" aria-label="Navegação">
+  <a class="voltar" href="https://lucasrikelmi.dev/"><span aria-hidden="true">←</span> Voltar ao portfólio</a>
+  <ul class="links">
+    <li><a href="../exemplo/">Demonstração</a></li>
+    <li><a href="https://github.com/LucasRikelmi/candeia">GitHub</a></li>
+    <li><a href="https://dados.lucasrikelmi.dev/">Índice de dados</a></li>
+  </ul>
+  <div class="tema" role="radiogroup" aria-label="Tema"></div>
+</nav>
+
+<header class="wrap cabeca">
+  <p class="mono">Painel · CNEFE 2022 · IBGE</p>
+  <h1>O Brasil em <em id="h-total">milhões</em> de endereços</h1>
+  <p class="lede">O cadastro de endereços do Censo 2022, resumido por UF e município. <strong>Como o endereço brasileiro é escrito</strong> (com número, sem número, por quadra e lote) e onde a coordenada é boa o bastante para geocodificar.</p>
+</header>
+
+<div class="bi-filtros" id="filtros">
+  <div class="wrap bi-filtros-in" role="group" aria-label="Filtros">
+    <div class="bi-campo">
+      <label for="f-uf">UF</label>
+      <select id="f-uf"><option value="">Brasil</option></select>
+    </div>
+    <div class="bi-campo bi-campo-largo">
+      <label for="f-mun">Município</label>
+      <input id="f-mun" type="text" list="l-mun" spellcheck="false" autocomplete="off" placeholder="Todos · digite o nome">
+      <datalist id="l-mun"></datalist>
+    </div>
+    <button class="btn pequeno" id="f-limpar" type="button">Limpar</button>
+    <p class="bi-escopo" id="escopo" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<main class="wrap bi" id="bi" aria-busy="true">
+  <p class="bi-aviso" id="aviso" hidden></p>
+
+  <section class="bi-kpis" aria-label="Indicadores" id="kpis"></section>
+
+  <div class="bi-grade">
+    <section class="bi-card bi-mapa" aria-labelledby="t-mapa">
+      <header class="bi-card-topo">
+        <h2 id="t-mapa">Onde estão os endereços</h2>
+        <p class="bi-sub">Endereços por célula de 0,1° (~11 km). Coordenadas de centróide (localidade e setor) ficam de fora.</p>
+      </header>
+      <div class="bi-mapa-caixa">
+        <canvas id="bi-mapa-canvas" role="img" aria-label="Mapa de densidade de endereços"></canvas>
+      </div>
+      <div class="bi-legenda" id="leg-mapa" aria-label="Legenda do mapa"></div>
+    </section>
+
+    <section class="bi-card" aria-labelledby="t-especie">
+      <header class="bi-card-topo">
+        <h2 id="t-especie">O que há em cada endereço</h2>
+        <p class="bi-sub">Espécie do endereço (COD_ESPECIE). Fora os domicílios, são estabelecimentos.</p>
+      </header>
+      <div id="g-especie" class="bi-barras"></div>
+    </section>
+
+    <section class="bi-card" aria-labelledby="t-coord">
+      <header class="bi-card-topo">
+        <h2 id="t-coord">De onde vem a coordenada</h2>
+        <p class="bi-sub">Nível da coordenada (NV_GEO_COORD). 1 a 3 apontam para o próprio endereço (coletada, ajustada ou estimada); 4 a 6, para a quadra, a localidade ou o setor.</p>
+      </header>
+      <div id="g-coord" class="bi-barras"></div>
+    </section>
+
+    <section class="bi-card" aria-labelledby="t-vias">
+      <header class="bi-card-topo">
+        <h2 id="t-vias">Tipos de logradouro</h2>
+        <p class="bi-sub" id="s-vias">Endereços por tipo de via.</p>
+      </header>
+      <div id="g-vias" class="bi-barras"></div>
+    </section>
+
+    <section class="bi-card bi-largo" aria-labelledby="t-uf">
+      <header class="bi-card-topo">
+        <h2 id="t-uf">Por UF: volume e como o endereço é escrito</h2>
+        <p class="bi-sub">Clique numa UF para filtrar. A cor de cada célula é a intensidade dentro da coluna.</p>
+      </header>
+      <div class="bi-tabela-rola">
+        <table class="bi-tabela bi-calor" id="t-ufs"></table>
+      </div>
+    </section>
+
+    <section class="bi-card bi-largo" aria-labelledby="t-mun">
+      <header class="bi-card-topo bi-card-topo-linha">
+        <div>
+          <h2 id="t-mun">Municípios</h2>
+          <p class="bi-sub" id="s-mun"></p>
+        </div>
+      </header>
+      <div class="bi-tabela-rola">
+        <table class="bi-tabela" id="t-muns"></table>
+      </div>
+      <button class="btn pequeno bi-mais" id="mais" type="button" hidden>Mostrar mais</button>
+    </section>
+  </div>
+
+  <section class="bi-notas" aria-labelledby="t-notas">
+    <h2 id="t-notas">Como os números foram feitos</h2>
+    <ul class="lista">
+      <li><b>Fonte.</b> Microdados do CNEFE, Censo Demográfico 2022, do IBGE: um registro por endereço, com espécie, CEP, logradouro, número e coordenada.</li>
+      <li><b>Agregação.</b> <code>pipeline/agregar_painel.py</code> lê os arquivos do IBGE com DuckDB e soma por município, por tipo de via e por célula da grade. Nenhum registro individual sai do processamento; o painel baixa só as somas (um JSON de ~1,6 MB, ~0,5 MB comprimido).</li>
+      <li><b>Sem número.</b> <code>NUM_ENDERECO = 0</code> ou modificador <code>SN</code>.</li>
+      <li><b>Quadra e lote.</b> Algum complemento do endereço é <code>QUADRA</code> ou <code>LOTE</code>. É o jeito de escrever endereço em Goiânia, no Distrito Federal, em Palmas e em loteamentos, e é onde geocodificadores pensados para número de porta erram.</li>
+      <li><b>CEP terminado em 000.</b> Em geral é o CEP único da cidade ou de um distrito, que não ajuda a achar a rua.</li>
+      <li><b>CEPs e vias</b> são contados por município e somados para a UF e o Brasil.</li>
+      <li><b>Nomes dos municípios</b> vêm de <a href="https://github.com/kelvins/municipios-brasileiros">kelvins/municipios-brasileiros</a> (MIT). Todos os números vêm do CNEFE.</li>
+    </ul>
+  </section>
+</main>
+
+<div class="bi-tooltip" id="tip" role="tooltip" hidden></div>
+
+<footer>
+  <div class="wrap rodape mono">
+    <span>Candeia, por <a href="https://lucasrikelmi.dev/">Lucas Rikelmi</a></span>
+    <span>Dados: IBGE, CNEFE, Censo 2022 · Agregados: CC BY 4.0</span>
+    <span><a href="https://github.com/LucasRikelmi/candeia/issues">Relatar um problema</a></span>
+  </div>
+</footer>
+
+<script src="../exemplo/tema.js" defer></script>
+<script type="module" src="painel.js"></script>
+</body>
+</html>
