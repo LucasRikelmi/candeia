@@ -1,0 +1,93 @@
+{
+ "semente": "candeia-validacao-2026-12-30",
+ "sha256_segredo": "d5b42ff4e0ecf017cb50752fb0d04b5473b046c419e77f895e5b5e1b3bdb86a8",
+ "municipios_usados": 236,
+ "elegiveis": {
+  "anp": {
+   "lidos": 24444,
+   "apos_filtros": 24340
+  },
+  "tse": {
+   "lidos": 87096,
+   "apos_filtros": 85454
+  },
+  "prefeitura": {
+   "lidos": 601018,
+   "apos_filtros": 588024
+  }
+ },
+ "sorteados": {
+  "desenvolvimento/anp": {
+   "enderecos": 1500,
+   "municipios": 398,
+   "ufs": 27,
+   "por_faixa": {
+    "ate20k": 368,
+    "mais500k": 335,
+    "20a100k": 412,
+    "100a500k": 385
+   },
+   "max_por_municipio": 15
+  },
+  "holdout/anp": {
+   "enderecos": 1500,
+   "municipios": 448,
+   "ufs": 25,
+   "por_faixa": {
+    "100a500k": 417,
+    "ate20k": 451,
+    "20a100k": 514,
+    "mais500k": 118
+   },
+   "max_por_municipio": 15
+  },
+  "desenvolvimento/tse": {
+   "enderecos": 1500,
+   "municipios": 290,
+   "ufs": 26,
+   "por_faixa": {
+    "ate20k": 406,
+    "mais500k": 316,
+    "20a100k": 405,
+    "100a500k": 373
+   },
+   "max_por_municipio": 15
+  },
+  "holdout/tse": {
+   "enderecos": 1500,
+   "municipios": 296,
+   "ufs": 26,
+   "por_faixa": {
+    "100a500k": 396,
+    "ate20k": 501,
+    "20a100k": 489,
+    "mais500k": 114
+   },
+   "max_por_municipio": 15
+  },
+  "desenvolvimento/prefeitura": {
+   "enderecos": 1000,
+   "municipios": 1,
+   "ufs": 1,
+   "por_faixa": {
+    "mais500k": 1000
+   },
+   "max_por_municipio": 1000
+  },
+  "holdout/prefeitura": {
+   "enderecos": 1000,
+   "municipios": 1,
+   "ufs": 1,
+   "por_faixa": {
+    "mais500k": 1000
+   },
+   "max_por_municipio": 1000
+  }
+ },
+ "sha256": {
+  "desenvolvimento.csv": "4f811e915f5e88e997ddabeca2938fedeea66e803f0062c36cda87a9fa4d7cb9",
+  "holdout.csv": "9e77043fbbd366eb230a767e8e1694b56e7823cb9ffd5e283a71ee0e97d15b29",
+  "holdout.csv.enc": "a226636069362736772442d363a2809e62811327ff087cbd1bce5763ea2fe74e"
+ },
+ "sha256_fontes": "fe0f937dd2a8dde7f04e448e2d5b8e10d3bb57ab50bb914080f84397e12dc731"
+}
