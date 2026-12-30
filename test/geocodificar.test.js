@@ -225,3 +225,55 @@ test("rua achada por semelhança usa o ponto do número, sem virar verde", () =>
   assert.equal(r.metodo, "numero");
   assert.deepEqual(r.coord, certo.coord);
 });
+
+// Cidade inventada em que a quadra faz parte do nome da via, com a rua "curta" longe dali.
+function cidadeComQuadraNoNome() {
+  const p = (tp, n, la, lo) => ({ tp, n: String(n), q: null, l: null, b: "", c: "", la, lo, g: 1, k: 1 });
+  const rua = (tp, la, lo) => [10, 12, 14, 16].map((n, i) => p(tp, n, la + i / 1e4, lo));
+  const idx = { 5200000: {
+    "26": rua("rua", -10.5, -48.5), "26 qd 133": rua("rua", -10, -48), "26 qd 135": rua("rua", -10.2, -48.2),
+    "lo 23 c 27 quadra t33": rua("rua", -10.1, -48.1), "lo 23 c 28 quadra t33": rua("rua", -10.3, -48.3),
+    "avenida dom bosco bloco 790 comercio": rua("edf", -10.01, -48.01),
+    "avenida dom bosco bloco 785 comercio": rua("edf", -10.02, -48.02),
+    "getulio vargas": rua("avenida", -10.03, -48.03),
+    "60": rua("rua", -10.4, -48.4), "br 060": rua("rodovia", -10.6, -48.6), "br 153 ou bandeirante": rua("rodovia", -10.7, -48.7),
+    "12": rua("alameda", -10.8, -48.8), "40": rua("rua", -10.9, -48.9),
+  } };
+  const opts = { blocking: G.construirBlockingIndex(idx), cache: new Map() };
+  return (e) => G.geocodificar({ codMunicipio: "5200000", enderecoCru: e }, idx, opts);
+}
+
+test("quadra ou bloco que faz parte do nome da via não é cortado, mesmo com erro de digitação", () => {
+  const g = cidadeComQuadraNoNome();
+  for (const [e, via, numero] of [
+    ["Rua 26 QD 133", "26 qd 133", null],
+    ["Rua 26QD 133", "26 qd 133", null],
+    ["Rua 26QD 133, 12", "26 qd 133", "12"],
+    ["Ra LO 23 C 27 Quadra T33, 12", "lo 23 c 27 quadra t33", "12"],
+    ["EDF Avenida Dom Bosc Bloco 790 Comercio", "avenida dom bosco bloco 790 comercio", null],
+    ["Av. Getulio Vargas Sala 416", "getulio vargas", null], // complemento de verdade continua saindo
+    ["Av. Getulio Vargs Bloco 2 Sala 416, 14", "getulio vargas", "14"],
+    ["Rua 26 Sala 133", "26", null], // mesmo número, outro rótulo
+  ]) {
+    const r = g(e);
+    assert.deepEqual([r.viaKey, r.numero], [via, numero], e);
+  }
+});
+
+test("rodovia sem a palavra 'Rodovia': 'BR 060' não cai na Rua 60", () => {
+  const g = cidadeComQuadraNoNome();
+  for (const [e, via, numero, km] of [
+    ["BR 060", "br 060", null, null],
+    ["BR-060, 12", "br 060", "12", null],
+    ["BR 060 12", "br 060", "12", null],
+    ["BR 60 KM 5", "br 060", null, "5"],
+    ["Rodovia BR 060", "br 060", null, null],
+    ["BR 153 KM 540", "br 153 ou bandeirante", null, "540"],
+    ["GO 040 KM 5", null, null, null], // rodovia do estado fora do índice: melhor nada que a Rua 40
+    ["Rua 60, 12", "60", "12", null],
+    ["AL 12", "12", null, null],      // fora de Alagoas, "AL 12" é a Alameda 12
+  ]) {
+    const r = g(e);
+    assert.deepEqual([r.viaKey, r.numero, r.km], [via, numero, km], e);
+  }
+});

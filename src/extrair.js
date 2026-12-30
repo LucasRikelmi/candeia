@@ -1,5 +1,5 @@
 // Portado do geo_core.js V2.2 do NEXO; mudanças do Candeia marcadas com "Candeia".
-import { normalizeBase, normNum, ABREV, normalizarPrefixoRodovia, TIPOS_VIA, ehCodigoRodovia, RUIDO_COMPLEMENTO, RE_COMPL_GLUED, _RE_COM_CRUZAMENTO, extensoParaNumeral } from "./normalizar.js";
+import { normalizeBase, normNum, ABREV, normalizarPrefixoRodovia, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, RUIDO_COMPLEMENTO, RE_COMPL_GLUED, _RE_COM_CRUZAMENTO, extensoParaNumeral } from "./normalizar.js";
 import { separarComplemento, removerComplemento } from "./grafia.js";
 
 // ----------------------------------------------------------------------
@@ -87,7 +87,8 @@ export function extrairEntidades(enderecoCru) {
   // 2) Base = parte pré-vírgula (ou string inteira se não houver vírgula)
   let base = normalizeBase(idxVirg >= 0 ? cru.slice(0, idxVirg) : cru);
   for (const [re, rep] of ABREV) base = base.replace(re, rep);
-  base = separarComplemento(normalizarPrefixoRodovia(base));
+  const inteira = normalizarPrefixoRodovia(base);
+  base = separarComplemento(inteira);
   // #16 — Guarda o bloco do cruzamento (ao invés de só descartar) para servir
   // de via alternativa em geocodificar() quando a via principal não bate em
   // nada no índice — ver extração de viaCruzamento mais abaixo. "c/" não
@@ -176,6 +177,19 @@ export function extrairEntidades(enderecoCru) {
     .trim();
   const via = extensoParaNumeral(via0);
 
+  // Candeia — leitura sem cortar o complemento. Em Palmas e no DF a quadra e o bloco fazem parte do
+  // nome gravado ("26 QD 133", "LO 21 C 28 QUADRA T33"); com erro de digitação a leitura literal não
+  // casa e o corte acima jogaria fora a parte que distingue a via. geocodificar() decide.
+  let viaInteira = null;
+  if (!blocoCruzamento) {
+    viaInteira = extensoParaNumeral(_extrairViaDeBloco(inteira).tokens.join(" ").trim());
+    if (!viaInteira || viaInteira === via) viaInteira = null;
+  }
+
+  // Candeia — "BR 060" sem "Rodovia" na frente: a sigla sai como tipo e sobra "060", que casaria com a
+  // Rua 60. O CNEFE grava o código inteiro no nome da via ("br 060").
+  const viaRodovia = TIPOS_RODOVIA.has(tipo) && via ? `${tipo} ${via}` : null;
+
   // #16 — Via do cruzamento ("Rua X esq Rua Y" → viaCruzamento = "rua y"),
   // mesmo tratamento (tipo fora, ruído fora, extenso→numeral) da via
   // principal. null quando o endereço não menciona cruzamento.
@@ -208,7 +222,8 @@ export function extrairEntidades(enderecoCru) {
   const { via: viaEstruturada, lote: loteCasa } = _viaEstruturada(base);
   if (lote == null && loteCasa != null) lote = loteCasa;
 
-  return { tipo, via, viaCruzamento, quadra, lote, numero, km, viaSemNumero, numeroSemVirgula,
+  return { tipo, via, viaCruzamento, quadra, lote, numero, km, viaSemNumero, numeroSemVirgula, viaInteira,
+    viaRodovia, viaRodoviaSemNumero: viaRodovia && viaSemNumero ? `${tipo} ${viaSemNumero}` : null,
     viaEstruturada: viaEstruturada && viaEstruturada !== via ? viaEstruturada : null,
     literais: _literais(original, original.indexOf(",")), _pos: _depoisDaVirgula(cru, idxVirg, numeroPos) };
 }
@@ -227,7 +242,8 @@ export function _literais(cru, idxVirg) {
   let expandido = cruNorm;
   for (const [re, rep] of ABREV) expandido = expandido.replace(re, rep);
   const out = [], visto = new Set();
-  for (const texto of expandido === cruNorm ? [cruNorm] : [expandido, cruNorm]) {
+  // A terceira separa rótulo colado: "26QD 133" → "26 qd 133".
+  for (const texto of new Set([expandido, cruNorm, separarComplemento(expandido)])) {
     const t = texto.replace(/\s+(?:s\s*\/\s*n|sn|sem numero)$/, "").split(" ").filter(Boolean);
     for (let k = Math.min(LITERAL_MAX_TIPO, t.length - 1); k >= 0; k--) {
       const via = extensoParaNumeral(t.slice(k).join(" "));

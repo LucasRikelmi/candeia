@@ -1,6 +1,13 @@
 {
  "indice": "cnefe2022/v1",
  "grupos": {
+  "A complemento_no_nome": {
+   "n": 200,
+   "ate_100m": 66,
+   "acima_1km": 11.5,
+   "mediana_m": 41,
+   "erro_dentro_do_raio": 69.8
+  },
   "A digitacao": {
    "n": 1206,
    "ate_100m": 81.3,

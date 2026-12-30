@@ -2,7 +2,7 @@
 
 Geocodificação de endereços brasileiros que roda no seu próprio código, sem servidor, sem chave de API e sem custo por consulta.
 
-> **Status: v1.3.0.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; esses números de acurácia são da v1.2.0. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto e a cobertura do `raio` são bem menores (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR.
+> **Status: v1.3.1.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; esses números de acurácia são da v1.2.0. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto e a cobertura do `raio` são bem menores (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR.
 
 ## O problema
 
@@ -33,7 +33,7 @@ npm install candeia
 No navegador, direto de um CDN:
 
 ```js
-import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.3.0/src/index.js";
+import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.3.1/src/index.js";
 ```
 
 ```js
@@ -78,10 +78,11 @@ O índice guarda o nome da via como o CNEFE grava. O próprio CNEFE às vezes gr
 3. **Grafia candidata:** número romano no fim do nome escrito em algarismo, ou o contrário, de 2 a 30 ("Rua Central 2" ↔ "Central II"). "I", "V" e "X" ficam de fora, porque podem ser letra. A candidata só é aceita se existir no índice do município. Se a cidade tem "Rua 2" e "Rua II" como ruas diferentes, vale a exata.
 4. **Grafia equivalente** (v1.3.0): grafia antiga ("Rui"/"Ruy", "Rafael"/"Raphael", "Osvaldo"/"Oswaldo"), número por extenso, ordinal ou romano ("Quinze"/"XV"/"15 de Novembro", "1º"/"Primeiro de Maio") e título abreviado ("Maj."/"Major"). Compara por igualdade, sem aproximar nomes diferentes, mas não garante que seja a mesma rua: homônimas em localidades diferentes também casam.
 
-Quatro mudanças acompanham a busca:
+Cinco mudanças acompanham a busca:
 
 - **"S/N" escrito na consulta** ("S/N", "SN" ou "sem número" no fim): o ponto sai só dos endereços sem número da via, que costumam ficar em outro trecho. Sem o "S/N" escrito, nada muda, porque não dá para separar endereço sem número de número esquecido.
 - **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta, porque o 20 pode ser a casa de um condomínio; se for o número da rua, escreva "Rua X, 20".
+- **Rodovia sem a palavra "Rodovia"** (v1.3.1): "BR 060" procura a rodovia, não a Rua 60. Se a BR ou a rodovia do próprio estado não está no índice do município, a rua de mesmo número não serve de substituta.
 - **Km de rodovia** (v1.3.0): "BR 999 KM 19" traz o km em `km`, não em `numero`. O km só aproxima o trecho, não confirma o endereço, e o `raio` é o da via toda.
 - **Raio do ponto da rua 15% maior.** O raio cobria só ~75% dos erros desse método, medidos contra o CNEFE. O ponto não muda, só a margem declarada.
 

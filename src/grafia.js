@@ -88,6 +88,12 @@ export function separarComplemento(base) {
 
 const _UNIDADE = new Set(["sala", "salas", "sl", "apartamento", "apto", "apt", "ap", "bloco", "bl",
   "quadra", "qda", "qd", "lote", "lt", "loja", "lj", "casa", "cs"]);
+const _ROTULO_CANONICO = { sala: "sl", salas: "sl", apartamento: "ap", apto: "ap", apt: "ap", bloco: "bl",
+  quadra: "qd", qda: "qd", lote: "lt", loja: "lj", casa: "cs" };
+// Rótulos de complemento presentes no nome ("26 qd 133" → "qd"): "26 sala 133" não é "26 qd 133".
+export function rotulosDeComplemento(via) {
+  return via.split(" ").filter((t) => _UNIDADE.has(t)).map((t) => _ROTULO_CANONICO[t] || t).join(" ");
+}
 const _LIGACAO = new Set(["de", "da", "do", "das", "dos", "e"]);
 // Corta do primeiro "rótulo + identificador" em diante ("getulio vargas sala 416" → "getulio
 // vargas"). Precisa sobrar nome antes do corte: em "Rua Bloco 5" o rótulo É o nome.

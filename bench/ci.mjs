@@ -26,6 +26,10 @@ import { hash, comErro, haversine, resumir } from "./comum.mjs";
 const UNICOS = ["1507300", "2601201", "2802106", "3143104", "3527108", "4212502", "5005707", "5210000",
   "2915007", "3135456", "4323754"];
 const FATIADOS = ["1400100", "5300108"];
+// Palmas grava a quadra no nome da rua ("26 QD 133"). Os de arquivo único quase não têm esse padrão, e
+// a 1.3.0 piorou nele sem o benchmark acusar. Só com rede: não está no recorte do --local.
+const COMPLEMENTO_NO_NOME = "1721000";
+const N_COMPLEMENTO = 200;
 const POR_MUNICIPIO = 120;
 const PARIDADE_POR_MUNICIPIO = 40;
 const TOLERANCIA = 1.0; // pontos percentuais
@@ -165,6 +169,24 @@ for (const cod of UNICOS) {
   process.stdout.write(`${cod} `);
 }
 
+// Quadra ou bloco no nome da via + uma letra (ou espaço) a menos no meio do texto.
+if (!LOCAL) {
+  const cod = COMPLEMENTO_NO_NOME, m = manifesto.municipios[cod], dic = {};
+  for (const a of m.arquivos) if (a.nome !== "index.json.gz") Object.assign(dic, await json(`${m.uf}/${cod}/${a.nome}`));
+  const { idx, opts } = prepararOpts(cod, dic);
+  const alvo = Object.fromEntries(Object.entries(dic).filter(([k]) => /\b(?:qd|quadra|bloco)\b/.test(k)));
+  for (const s of sel(alvo, cod, N_COMPLEMENTO)) {
+    const texto = [s.e.tp, s.k].filter(Boolean).join(" "), meio = texto.length >> 1;
+    const end = texto.slice(0, meio) + texto.slice(meio + 1) + (temNumero(s.e) ? `, ${s.e.n}` : "");
+    const out = G.geocodificar({ codMunicipio: cod, enderecoCru: end, bairro: s.e.b || "", cepConsulta: s.e.c || "" }, idx, opts);
+    const c = out.coord;
+    const dist = c && Number.isFinite(c.lat) ? haversine(s.e.la, s.e.lo, c.lat, c.lon) : null;
+    resultados.push({ cod, cenario: "A", variante: "complemento_no_nome", status: out.status, metodo: out.metodo ?? null,
+      raio: out.raio ?? null, dist, consulta: end, bairro: s.e.b, cep: s.e.c, via: s.k, viaKey: out.viaKey ?? null, gabarito: s.e });
+  }
+  process.stdout.write(`${cod} `);
+}
+
 // Paridade do loader nos fatiados: mesma resposta que o motor com o dicionário inteiro.
 const geo = G.criarGeocodificador({ base: BASE, fetch: (u) => buscar(u) });
 let consultasParidade = 0;
@@ -182,7 +204,7 @@ for (const cod of FATIADOS) {
   opts.centroideMunicipio = { lat: la, lon: lo };
   for (const s of sel(dic, cod, PARIDADE_POR_MUNICIPIO)) {
     const v = variantes(s, `${cod}|${s.k}|${s.h}`);
-    for (const q of [v.limpa, v.sem_bairro_cep, v.numero_omitido].filter(Boolean)) {
+    for (const q of [v.limpa, v.sem_bairro_cep, v.numero_omitido, v.digitacao].filter(Boolean)) {
       const a = G.geocodificar({ codMunicipio: cod, enderecoCru: q.end, bairro: q.bairro, cepConsulta: q.cep }, idx, opts);
       const z = await geo.geocodificar(q.end, { municipio: cod, bairro: q.bairro, cep: q.cep });
       consultasParidade++;

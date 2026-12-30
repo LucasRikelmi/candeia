@@ -137,3 +137,23 @@ test("fatiado: grafia equivalente escolhe a mesma via que o dicionário inteiro"
     assert.deepEqual(fatiado.coord, inteiro.coord, end);
   }
 });
+
+test("fatiado: quadra no nome da via e rodovia sem a palavra 'Rodovia' baixam a fatia certa", async () => {
+  const p = (tp, la) => [{ tp, n: "12", q: null, l: null, b: "", c: "", la, lo: -48, g: 1, k: 1 }];
+  const ruas = { "26": p("rua", -10), "26 qd 133": p("rua", -10.1), "lo 23 c 27 quadra t33": p("rua", -10.2),
+    "60": p("rua", -10.3), "br 060": p("rodovia", -10.4) };
+  const vias = {}, arquivos = {};
+  Object.keys(ruas).forEach((k, i) => { vias[k] = [i, 1]; arquivos[`GO/5200000/f00${i}.json.gz`] = { [k]: ruas[k] }; });
+  arquivos["GO/5200000/index.json.gz"] = { v: 1, cod: "5200000", entradas: 5, fatias: 5, centroide: [-10, -48], vias, ceps: {} };
+  arquivos["manifesto.json"] = { municipios: { 5200000: { uf: "GO", tipo: "fatiado", arquivos: [] } } };
+  const base = "https://dados.teste/";
+  const geoL = G.criarGeocodificador({ base, fetch: async (u) => new Response(JSON.stringify(arquivos[u.slice(base.length)])) });
+  const dic = { 5200000: ruas }, opts = { blocking: G.construirBlockingIndex(dic), cache: new Map() };
+  for (const [end, via] of [["Rua 26QD 133, 12", "26 qd 133"], ["Ra LO 23 C 27 Quadra T33, 12", "lo 23 c 27 quadra t33"],
+    ["BR 060", "br 060"], ["BR 060 12", "br 060"], ["Rua 60, 12", "60"]]) {
+    const inteiro = G.geocodificar({ codMunicipio: "5200000", enderecoCru: end }, dic, opts);
+    const fatiado = await geoL.geocodificar(end, { municipio: "5200000" });
+    assert.deepEqual([inteiro.viaKey, fatiado.viaKey], [via, via], end);
+    assert.deepEqual(fatiado.coord, inteiro.coord, end);
+  }
+});

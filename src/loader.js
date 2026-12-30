@@ -7,7 +7,7 @@
 // índice de vias (chaves + fatia de cada via), resolve a via com o mesmo algoritmo do motor e baixa
 // só as fatias das vias candidatas (e do CEP informado, se couber). Funciona no navegador e no
 // Node >= 22 (fetch, DecompressionStream e crypto.subtle globais).
-import { ler } from "./normalizar.js";
+import { ler, UF_POR_PREFIXO } from "./normalizar.js";
 import { geocodificar, _resolverVia, _viaCanonica, registrarContagem } from "./geocodificar.js";
 import { extrairEntidades } from "./extrair.js";
 import { construirBlockingIndex, construirIndiceCep, construirIndiceCepBairro } from "./indices.js";
@@ -19,11 +19,6 @@ const NAO_CARREGADA = Object.freeze([]);
 // CEP cujos pontos estão espalhados em mais fatias que isto não é baixado (CEP genérico).
 export const MAX_FATIAS_CEP = 3;
 
-const UF_POR_PREFIXO = {
-  11: "RO", 12: "AC", 13: "AM", 14: "RR", 15: "PA", 16: "AP", 17: "TO", 21: "MA", 22: "PI", 23: "CE",
-  24: "RN", 25: "PB", 26: "PE", 27: "AL", 28: "SE", 29: "BA", 31: "MG", 32: "ES", 33: "RJ", 35: "SP",
-  41: "PR", 42: "SC", 43: "RS", 50: "MS", 51: "MT", 52: "GO", 53: "DF",
-};
 
 export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, verificarHash = true,
   maxMunicipios = 20 } = {}) {
@@ -115,11 +110,11 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
     if (est.unico) return geocodificar(consulta, { [est.cod]: est.ruas }, est.opts);
 
     // Fatiado: as vias que o motor pode escolher são as resolvidas a partir das mesmas variantes
-    // que ele tenta (via, via sem número, via estruturada, cruzamento), com o mesmo blocking.
+    // que ele tenta (via, via sem número, via estruturada, cruzamento, nome inteiro, rodovia), com o mesmo blocking.
     const q = extrairEntidades(endereco);
     const optsResolver = { blocking: { [est.cod]: est.blocking }, cache: est.cache };
     const fatias = new Set();
-    for (const v of [q.via, q.viaSemNumero, q.viaEstruturada, q.viaCruzamento]) {
+    for (const v of [q.via, q.viaSemNumero, q.viaEstruturada, q.viaCruzamento, q.viaInteira, q.viaRodovia, q.viaRodoviaSemNumero]) {
       if (!v) continue;
       const { viaKey } = est.ruas[v] ? { viaKey: v } : _resolverVia(v, est.ruas, est.cod, optsResolver);
       if (viaKey && est.indice.vias[viaKey]) fatias.add(est.indice.vias[viaKey][0]);
