@@ -307,7 +307,7 @@ O benchmark do CI não acusou porque só mede municípios de arquivo único, que
 
 **Rodovia.** Em "BR 060" a sigla saía como tipo e o "060" casava com a Rua 60. Agora o código inteiro é procurado primeiro. Em 88 municípios, 579 consultas com rodovias do índice escritas sem "Rodovia": via certa em 333 na v1.3.0 e em 579 agora. BR e sigla do próprio estado nunca viram rua de mesmo número; outra sigla ainda pode, porque "AL 12" fora de Alagoas é a Alameda 12.
 
-**Tentado e descartado.** "Pedroso" e "Pedro Ludovico" passam como o mesmo bairro (0,857, limite 0,85). Exigir tamanhos parecidos resolvia esse caso, mas piorava muito as consultas com erro de digitação em Palmas e Goiânia (acima de 1 km, de 10% para 27% em um dos grupos), porque bairro abreviado ou incompleto deixava de casar.
+**Tentado e descartado.** "Pedroso" e "Pedro Ludovico" passam como o mesmo bairro (0,857, limite 0,85). Exigir tamanhos parecidos resolvia esse caso, mas piorava muito as consultas com erro de digitação em Palmas e Goiânia (acima de 1 km, de 10% para 27% em um dos grupos).
 
 ### Km de rodovia não é número de porta (2026-12-30)
 
