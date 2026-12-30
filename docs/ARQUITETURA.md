@@ -378,7 +378,11 @@ Os parâmetros foram escolhidos em metade da amostra de desenvolvimento e mexer 
 | TSE | 293 | 64,5 → 66,9% | −1,2 a +5,8 | 10,2 → 8,9% | 16 / 9 |
 | Belo Horizonte | 481 | 95,2 → 96,0% | −0,4 a +2,3 | 1,9 → 1,9% | 7 / 3 |
 
-Só o ganho da ANP é estatisticamente claro. Em 12 cidades grandes, contra o próprio CNEFE e com o número retirado do índice (5.979 endereços): 85,1 → 86,7% até 100 m, 261 passaram a acertar e 170 deixaram; acima de 1 km, 2,0 → 1,8%, 14 saíram e 5 entraram. O DF é a exceção, com 60,3 → 59,5% (15 / 19): quadras, conjuntos e chácaras não seguem numeração métrica.
+Só o ganho da ANP é estatisticamente claro.
+
+Via cujo nome é quadra, conjunto, bloco, chácara, núcleo rural ou gleba fica fora da votação e segue o caminho antigo (interpolação ou eixo): ali o número é lote, não distância. O critério olha só o nome e o tipo da via. Ele entrou depois da medição acima, que não foi repetida; na metade usada para criar a regra, não mudou nenhum endereço.
+
+Em 12 cidades grandes, contra o próprio CNEFE e com o número retirado do índice (5.979 endereços): 85,1 → 86,7% até 100 m, 246 passaram a acertar e 152 deixaram; acima de 1 km, 2,0 → 1,8%, 14 saíram e 5 entraram. O DF, que perdia 0,8 ponto sem essa exclusão, fica em 60,3 → 60,5%. O ganho não é uniforme: Maceió cai de 78,6 para 77,2% até 100 m (29 passaram a acertar, 36 deixaram), e Belém sobe de 1,8 para 2,2% acima de 1 km (2 endereços).
 
 A tabela de `confianca` ainda é a anterior a esta mudança e precisa ser regerada.
 

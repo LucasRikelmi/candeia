@@ -255,6 +255,13 @@ test("número repetido longe na via: fica a ocorrência cercada pelos vizinhos, 
   assert.notEqual(r.status, "verde");
 });
 
+test("quadra, conjunto e chácara não entram na votação: o número é lote, não distância", () => {
+  const pts = () => ["1", "2", "3", "30"].map((n) => ponto("edf", n, -16.70 - +n / 1e5, -49.30));
+  const g = cidade({ "qnn 10 conjunto e": pts(), "acacias": pts() });
+  assert.equal(g("Edf QNN 10 Conjunto E, 40").metodo, "eixo");
+  assert.equal(g("Edf Acácias, 40").metodo, "interpolacao");
+});
+
 test("vizinhos que se contradizem (raio acima de 1 km) não valem: fica o eixo da rua", () => {
   const g = cidade({ n: ["1", "2", "3", "5", "6", "8"].map((n, i) => ponto("nucleo", n, -16.70 - i * 0.015 * (i % 2 ? 1 : -1), -49.30)) });
   assert.equal(g("Núcleo N, 4").metodo, "eixo");

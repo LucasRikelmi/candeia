@@ -17,6 +17,9 @@ export const FATOR_RAIO_EIXO = 1.15;
 // Candeia — via achada por semelhança usa o ponto do número de porta, se ele existir nela: com nota
 // >= GATE_FORTE sempre; entre GATE_FUZZY e GATE_FORTE só se bairro ou CEP também conferem.
 // Candeia — verde exige que o número (ou quadra+lote) não se repita longe na mesma via.
+// Candeia — via cujo nome é uma quadra, conjunto ou área rural ("qnn 10 conjunto e", "chacara cascalheira",
+// "gleba 2"): ali o número é lote ou chácara, não distância. Os vizinhos em numeração não dizem a posição.
+const _RE_SEM_METRICA = /\b(?:quadra|qd|conjunto|cj|bloco|chacaras?|nucleo|gleba|incra)\b/;
 // Candeia — vizinhos em numeração espalhados além disto se contradizem (núcleo rural, chácaras, ruas
 // homônimas): a posição estimada por eles é descartada e vale o eixo da rua.
 export const RAIO_VIZINHOS_MAX = 1000;
@@ -636,7 +639,8 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     // Só com a via casada exata: em via achada por semelhança (digitação, nome parecido) a
     // interpolação dava um ponto preciso na rua errada (71% acima de 1 km no benchmark).
     if (q.numero != null && !ehRodovia && !m.nMatch && exata && !cruzamentoUsado) {
-      const viz = posicaoPorVizinhos(candidatos, q.numero, confere);
+      const metrica = !_RE_SEM_METRICA.test(viaKey) && !(m.c.tp && _RE_SEM_METRICA.test(m.c.tp));
+      const viz = metrica ? posicaoPorVizinhos(candidatos, q.numero, confere) : null;
       if (viz && viz.raio <= RAIO_VIZINHOS_MAX) {
         interp = viz;
         semAncora = !viz.ancorado;
