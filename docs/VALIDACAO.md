@@ -50,5 +50,6 @@ O holdout é sorteado com um segredo fora do repositório e gravado só cifrado.
 - Posto fica em avenida, rodovia e esquina; local de votação costuma ser escola. Moradia só aparece em Belo Horizonte e Contagem. O resultado não é "a acurácia no Brasil".
 - As cidades acima de 500 mil habitantes são poucas no holdout, porque quase todas as capitais já foram usadas.
 - O DF tem um só município, já usado, e fica só no desenvolvimento.
+- Em Belo Horizonte, a fonte repete o identificador de alguns imóveis com pontos diferentes, e o sorteio não junta as repetições: as 1.000 linhas do desenvolvimento são 994 imóveis. As medições contam cada um uma vez.
 - A referência também erra. Antes de publicar, 100 pontos por base são conferidos em imagem de satélite.
 - O portal da ANP não informa a licença do dado; por isso, só saem totais e métricas.
