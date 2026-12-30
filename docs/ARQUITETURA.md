@@ -299,6 +299,16 @@ Ajustes feitos na amostra do benchmark (132 municípios) e validados numa amostr
 
 No município fatiado, o desempate entre grafias da mesma via agora usa a contagem do índice de vias. Antes usava o tamanho da lista em memória, que é zero para fatia ainda não baixada, e podia escolher outra via.
 
+### Quadra no nome da via e rodovia sem "Rodovia" (2026-12-30, v1.3.1)
+
+**Quadra no nome da via.** A v1.3.0 passou a cortar o complemento do nome ("Rua X Sala 416"). Em Palmas e no DF a quadra ou o bloco faz parte do nome gravado ("26 QD 133"). Escrito certo, a leitura literal salvava. Com uma letra ou um espaço a menos ("26QD 133"), o corte deixava só "26", outra rua. Agora `viaInteira` guarda o nome sem corte e vale quando casa com uma via de mesmos números e mesmos rótulos (quadra, bloco, sala), por semelhança maior ou por ter um número que o corte perdeu.
+
+O benchmark do CI não acusou porque só mede municípios de arquivo único, que quase não têm esse padrão: em 14.347 consultas com erro de digitação em 40 deles, nenhuma mudou de ponto entre a v1.2.0 e a v1.3.0. O grupo novo `complemento_no_nome` usa 200 endereços de Palmas com um caractere a menos: até 100 m, 66% na v1.2.0, 45% na v1.3.0 e 66% agora. A paridade do loader também passou a incluir consultas com erro de digitação.
+
+**Rodovia.** Em "BR 060" a sigla saía como tipo e o "060" casava com a Rua 60. Agora o código inteiro é procurado primeiro. Em 88 municípios, 579 consultas com rodovias do índice escritas sem "Rodovia": via certa em 333 na v1.3.0 e em 579 agora. BR e sigla do próprio estado nunca viram rua de mesmo número; outra sigla ainda pode, porque "AL 12" fora de Alagoas é a Alameda 12.
+
+**Tentado e descartado.** "Pedroso" e "Pedro Ludovico" passam como o mesmo bairro (0,857, limite 0,85). Exigir tamanhos parecidos resolvia esse caso, mas piorava muito as consultas com erro de digitação em Palmas e Goiânia (acima de 1 km, de 10% para 27% em um dos grupos), porque bairro abreviado ou incompleto deixava de casar.
+
 ### Km de rodovia não é número de porta (2026-12-30)
 
 O km virava número de porta quando faltava número. Como o CNEFE grava ora km, ora porta nesse campo, a igualdade não prova nada: a resposta saía verde, com raio 0, a até 81 km do lugar. Havia ainda dois erros de leitura: em "KM 25,5" a vírgula decimal era tomada como a que antecede a porta (número 5), e em "BR 364, KM 76, 28271" o número de verdade era ignorado.

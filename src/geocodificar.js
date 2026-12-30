@@ -1,10 +1,10 @@
 // Portado do geo_core.js V2.2 do NEXO; mudanças do Candeia marcadas com "Candeia".
-import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, ler } from "./normalizar.js";
+import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, ler, UF_POR_PREFIXO } from "./normalizar.js";
 import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } from "./extrair.js";
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { geomedoidComRaio, raioIncerteza, interpolarNumero, _haversine } from "./posicionar.js";
 import { confiancaDe } from "./calibracao.js";
-import { chaveGrafia } from "./grafia.js";
+import { chaveGrafia, rotulosDeComplemento } from "./grafia.js";
 
 export const GATE_EXATO = 0.92; // via = "a mesma rua"
 export const GATE_FORTE = 0.85; // rua encontrada → amarelo
@@ -150,6 +150,10 @@ export function _resolverVia(viaAlvo, ruas, codMunicipio, opts) {
   return resultado;
 }
 
+// Chave do índice igual à via, a menos de zero à esquerda, espaço e romano. Sem aproximação.
+function _viaExata(ruas, via) { return ler(ruas, via) ? via : _viaCanonica(ruas, via); }
+const _numeros = (via) => (via.match(/\d+/g) || []).map(Number).join(" ");
+
 // Candeia — escolhe a leitura literal da consulta (q.literais), se alguma valer mais que a via já
 // resolvida. Uma leitura vale quando o nome é chave do índice e, se separou um tipo, a via tem
 // pontos desse tipo (tipo de TIPOS_VIA vale mesmo sem ponto: quem digita troca "Rua" por "Avenida").
@@ -227,6 +231,48 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
 
   // --- Resolução da via: O(1) exato → fuzzy com blocking + cache ---
   let { viaKey, viaScore } = _resolverVia(q.via, ruas, codMunicipio, opts);
+
+  // Candeia — "BR 060": procura o código inteiro. Se a rodovia não está no índice, o número sozinho não
+  // vale como nome de rua (BR e siglas da própria UF); outra sigla pode ser só abreviação ("AL 12").
+  if (q.viaRodovia) {
+    let inteira = _viaExata(ruas, q.viaRodovia);
+    const semNumero = !inteira && q.viaRodoviaSemNumero ? _viaExata(ruas, q.viaRodoviaSemNumero) : null;
+    if (!inteira && !semNumero) { // "br 153 ou bandeirante"
+      const { viaKey: k } = _resolverVia(q.viaRodovia, ruas, codMunicipio, opts);
+      if (k && _canonVia(k).startsWith(_canonVia(q.viaRodovia) + " ")) inteira = k;
+    }
+    if (inteira || semNumero) {
+      viaKey = inteira || semNumero;
+      viaScore = 1;
+      q.via = inteira ? q.viaRodovia : q.viaRodoviaSemNumero;
+      if (semNumero) q.numero = q.numeroSemVirgula;
+      q.viaSemNumero = q.viaEstruturada = q.viaInteira = null;
+    } else if (q.tipo === "br" || q.tipo === UF_POR_PREFIXO[String(codMunicipio).slice(0, 2)]?.toLowerCase()) {
+      viaKey = null;
+      viaScore = 0;
+      q.via = q.viaRodovia;
+      q.viaSemNumero = q.viaInteira = null;
+    }
+  }
+
+  // Candeia — o complemento cortado pode ser parte do nome (ver viaInteira em extrair.js). Fica com o
+  // nome inteiro quando ele casa com uma via que tem os mesmos números e rótulos, e ou casa melhor ou
+  // traz número que a via cortada perdeu.
+  if (q.viaInteira) {
+    const alt = _resolverVia(q.viaInteira, ruas, codMunicipio, opts);
+    const nums = _numeros(q.viaInteira);
+    if (alt.viaKey && alt.viaKey !== viaKey && alt.viaScore >= GATE_FORTE && _numeros(alt.viaKey) === nums &&
+        rotulosDeComplemento(alt.viaKey) === rotulosDeComplemento(q.viaInteira) &&
+        (alt.viaScore > viaScore || (alt.viaScore >= GATE_EXATO && nums !== _numeros(q.via)))) {
+      viaKey = alt.viaKey;
+      viaScore = alt.viaScore;
+      q.via = q.viaInteira;
+      q.quadra = q._pos.quadra;
+      q.lote = q._pos.lote;
+      q.numero = q._pos.numero;
+      q.viaSemNumero = null;
+    }
+  }
 
   // Candeia — leitura literal (ver _literais em extrair.js). Entra quando a via extraída não casou
   // exato, ou quando casou mas a leitura literal explica o texto inteiro como "tipo + nome" de uma
