@@ -1,5 +1,5 @@
 // Portado do geo_core.js V2.2 do NEXO; mudanças do Candeia marcadas com "Candeia".
-import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia } from "./normalizar.js";
+import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, ler } from "./normalizar.js";
 import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } from "./extrair.js";
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { geomedoidComRaio, raioIncerteza, interpolarNumero, _haversine } from "./posicionar.js";
@@ -106,7 +106,7 @@ export const _RE_SN_FINAL = /(?:^|[\s,])(?:s\s*\/\s*n[º°o]?|sn|sem\s+n[uú]mer
 
 export function _resolverVia(viaAlvo, ruas, codMunicipio, opts) {
   if (!viaAlvo) return { viaKey: null, viaScore: 0 };
-  if (ruas[viaAlvo]) return { viaKey: viaAlvo, viaScore: 1 };
+  if (ler(ruas, viaAlvo)) return { viaKey: viaAlvo, viaScore: 1 };
   const canonica = _viaCanonica(ruas, viaAlvo);
   if (canonica) return { viaKey: canonica, viaScore: 1 };
   const porGrafia = _viaPorGrafia(ruas, viaAlvo);
@@ -125,7 +125,7 @@ export function _resolverVia(viaAlvo, ruas, codMunicipio, opts) {
     for (const tok of viaAlvo.split(" ")) {
       // #11 — Consulta usa mesma exclusão de TIPOS_VIA/TIPOS_RODOVIA do índice
       if (!TIPOS_VIA.has(tok) && !TIPOS_RODOVIA.has(tok)) {
-        const lst = bl[tok];
+        const lst = ler(bl, tok);
         if (lst) for (const v of lst) set.add(v);
       }
     }
@@ -173,7 +173,7 @@ export function _escolherLiteral(q, ruas, viaKey, viaScore, cepNorm) {
   };
   let melhor = null;
   for (const c0 of q.literais) {
-    let c = c0, lista = ruas[c.via];
+    let c = c0, lista = ler(ruas, c.via);
     if (!lista) {
       const h = _viaCanonica(ruas, c.via);
       if (h) { c = { ...c0, via: h }; lista = ruas[h]; }
@@ -217,7 +217,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     candidatosNaRua: 0, _q: null,
   });
 
-  const ruas = codMunicipio ? indiceMunicipios[String(codMunicipio)] : null;
+  const ruas = codMunicipio ? ler(indiceMunicipios, String(codMunicipio)) : null;
   if (!ruas) return falha("vermelho", "Município não indexado");
 
   const q = extrairEntidades(enderecoCru);
@@ -301,7 +301,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
   // Candeia — via estruturada (DF, conjuntos): "QNN 25 CJ B CASA 47" → "qnn 25 conjunto b",
   // "SQS 308 BL C" → "sqs 308 bloco c", "QUADRA 37" → "quadra 37". Só quando a via extraída não
   // é uma chave do índice e a estruturada é (o fuzzy acha "sqs 308" para "sqs 308 c 101").
-  if (q.viaEstruturada && viaScore < 1 && ruas[q.viaEstruturada]) {
+  if (q.viaEstruturada && viaScore < 1 && ler(ruas, q.viaEstruturada)) {
     viaKey = q.viaEstruturada;
     viaScore = 1;
     q.via = q.viaEstruturada;

@@ -7,6 +7,7 @@
 // índice de vias (chaves + fatia de cada via), resolve a via com o mesmo algoritmo do motor e baixa
 // só as fatias das vias candidatas (e do CEP informado, se couber). Funciona no navegador e no
 // Node >= 22 (fetch, DecompressionStream e crypto.subtle globais).
+import { ler } from "./normalizar.js";
 import { geocodificar, _resolverVia, _viaCanonica, registrarContagem } from "./geocodificar.js";
 import { extrairEntidades } from "./extrair.js";
 import { construirBlockingIndex, construirIndiceCep, construirIndiceCepBairro } from "./indices.js";
@@ -57,7 +58,7 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
       return p;
     }
     const p = (async () => {
-      const m = (await obterManifesto()).municipios?.[cod];
+      const m = ler((await obterManifesto()).municipios || {}, cod);
       if (!m) throw new Error(`Candeia: município ${cod} não está no manifesto`);
       if (m.tipo === "vazio") return { cod, vazio: true };
       const uf = m.uf || UF_POR_PREFIXO[cod.slice(0, 2)];
@@ -125,7 +126,7 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
     }
     // Leitura literal: vale como chave exata ou canônica, e o motor precisa dos pontos para conferir o tipo.
     for (const l of q.literais) {
-      const k = est.indice.vias[l.via] ? l.via : _viaCanonica(est.ruas, l.via);
+      const k = est.ruas[l.via] ? l.via : _viaCanonica(est.ruas, l.via);
       if (k) fatias.add(est.indice.vias[k][0]);
     }
     await carregarFatias(est, fatias);

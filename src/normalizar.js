@@ -183,3 +183,9 @@ export function normNum(raw) {
   const m = String(raw).toLowerCase().match(/^0*([0-9]+[a-z]?)/);
   return m ? m[1] : null;
 }
+
+// Candeia — leitura de dicionário com chave vinda da consulta. Os índices são objetos comuns (JSON),
+// e `dic["constructor"]` devolveria a função herdada de Object em vez de "não existe".
+export function ler(dic, chave) {
+  return Object.hasOwn(dic, chave) ? dic[chave] : undefined;
+}
