@@ -21,3 +21,4 @@ export {
 export { confiancaDe, faixaRaio, FAIXAS_RAIO } from "./calibracao.js";
 export { CALIBRACAO, CALIBRACAO_VALIDACAO } from "./calibracao_tabela.js";
 export { criarGeocodificador, MAX_FATIAS_CEP } from "./loader.js";
+export { separarLinha, geocodificarLinha, prepararMunicipios, LINHA_MAX, MAX_HOMONIMOS } from "./linha.js";

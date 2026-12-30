@@ -15,6 +15,7 @@ Documento vivo. Registra o estado do código, o diagnóstico que motivou cada de
 | `extrair.js` | parser do endereço digitado (via, número, quadra, lote, km, cruzamento) |
 | `cnefe.js` | linha do CNEFE → entrada de índice (quadra/lote do complemento, NV_GEO_COORD) |
 | `grafia.js` | grafias equivalentes do nome da via e corte de complemento grudado |
+| `linha.js` | endereço inteiro numa linha só: separa os campos e chama o motor pela API pública |
 | `similaridade.js` | Jaro-Winkler, Jaccard, guarda de número terminal, similaridade de bairro |
 | `indices.js` | blocking por token, CEP, CEP→bairro, nome→código de município |
 | `posicionar.js` | haversine, centróide, geomedoid |

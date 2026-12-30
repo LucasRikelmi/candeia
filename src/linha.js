@@ -1,6 +1,15 @@
-// Separador por regras de um endereço numa linha só. É a referência que um modelo precisa superar.
-// Só devolve campos; nunca coordenada.
-import { normalizeBase, TIPOS_VIA, TIPOS_RODOVIA, SIGLAS_UF } from "../../src/index.js";
+// Endereço inteiro digitado numa linha só: separa rua, número, complemento, bairro, cidade e CEP por
+// regras e deixa o índice confirmar o corte. Módulo opcional: usa o geocodificador pela API pública e
+// não muda o motor. Só separa campos; a coordenada vem sempre do motor. Medição em docs/LINHA_UNICA.md.
+//
+//   const municipios = prepararMunicipios(lista); // [{ cod, nome, uf }], os 5.570 ou só os seus
+//   const r = await geocodificarLinha(geo, "rua 8 120 centro goiania go", { municipios });
+import { normalizeBase, TIPOS_VIA, TIPOS_RODOVIA, SIGLAS_UF } from "./normalizar.js";
+
+// Texto maior que isto é cortado: endereço não chega perto, e a busca da cidade cresce com o tamanho.
+export const LINHA_MAX = 300;
+// Homônimos sem UF no texto: quantos municípios são consultados (cada um é um download).
+export const MAX_HOMONIMOS = 3;
 
 // Ponto de referência não ajuda a achar a rua e atrapalha o bairro.
 const RE_REFERENCIA = /\b(?:perto|proximo|próximo|pr[oó]x|ao lado|em frente|na frente|atr[aá]s|depois|antes|vizinho|esquina com)\s+(?:d[aeo]s?|[aà]o?s?)\s+/i;
@@ -15,22 +24,23 @@ const ehNum = (t) => /^\d{1,6}[a-z]?$/.test(t || "");
 const ehSn = (t) => t === "sn" || t === "s/n";
 const ehTipo = (t, prox) => TIPOS_VIA.has(t) || TIPO_ABREV.has(t) || (TIPOS_RODOVIA.has(t) && /^\d{2,3}$/.test(prox || ""));
 
-// lista: [{ cod, nome, uf, tamanho }]. tamanho desempata homônimos quando o texto não traz a UF.
-export function prepararCidades(lista) {
+// lista: [{ cod, nome, uf, tamanho }]. `tamanho` é opcional (população, por exemplo) e põe o maior
+// primeiro entre homônimos quando o texto não traz a UF; sem ele vale a ordem da lista.
+export function prepararMunicipios(lista) {
   const porNome = new Map();
   for (const c of lista) {
     const k = normalizeBase(c.nome).replace(/[-/]/g, " ").replace(/\s+/g, " ");
     if (!porNome.has(k)) porNome.set(k, []);
     porNome.get(k).push(c);
   }
-  for (const l of porNome.values()) l.sort((a, b) => b.tamanho - a.tamanho);
+  for (const l of porNome.values()) l.sort((a, b) => (b.tamanho || 0) - (a.tamanho || 0));
   const porTamanho = new Map(); // nº de palavras → nomes, para a busca com erro de digitação
   for (const k of porNome.keys()) { const n = k.split(" ").length; if (!porTamanho.has(n)) porTamanho.set(n, []); porTamanho.get(n).push(k); }
   return { porNome, porTamanho, max: Math.max(...porTamanho.keys()) };
 }
 
 // Distância com troca de letras vizinhas; para cedo quando passa de `lim`.
-export function distancia(a, b, lim) {
+function distancia(a, b, lim) {
   if (Math.abs(a.length - b.length) > lim) return lim + 1;
   let p2 = null, p1 = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
@@ -56,7 +66,8 @@ function tokenizar(texto) {
   return out;
 }
 
-// Cidades possíveis no texto, da melhor para a pior: { ini, fim, cods }.
+// Cidade no texto: { ini, fim, cods, evidencia }, ou null. `evidencia`: "uf" (nome seguido da UF),
+// "nome" (só o nome) ou "aproximada" (nome com erro de digitação).
 function acharCidade(tk, cid) {
   const n = tk.length, palavras = tk.map((x) => x.t), achados = [];
   const ufEm = (i) => (UFS.has(palavras[i]) ? palavras[i].toUpperCase() : null);
@@ -70,14 +81,14 @@ function acharCidade(tk, cid) {
     const antes = palavras[i - 1], livre = !(TIPO_FORTE.has(antes) || ["da", "do", "de", "dos", "das"].includes(antes));
     const nota = (uf ? 4 : 0) + (fim === n ? 3 : 0) + (i === 0 && (uf || tk[i + k]?.b) ? 2 : 0) + (tk[i].b ? 1 : 0) +
       (antes === "cidade" ? 4 : antes === "em" ? 2.5 : 0) + k * 0.1 - (livre ? 0 : 1);
-    achados.push({ ini: i, fim, nota, cods: noUf });
+    achados.push({ ini: i, fim, nota, cods: noUf, evidencia: uf ? "uf" : "nome" });
   }
   achados.sort((a, b) => b.nota - a.nota);
   const exato = achados[0];
   if (exato && (exato.nota >= 4 || (exato.nota >= 3 && exato.ini === 0))) return exato;
   // Erro de digitação no fim do texto (antes da UF). Um nome mais comprido e quase igual ganha de um
   // nome exato que é só o pedaço final dele ("bwlo horizonte" é Belo Horizonte, não Horizonte).
-  const uf = ufEm(n - 1), f = uf ? n - 1 : n, tam = (c) => Math.log10(1 + c.tamanho);
+  const uf = ufEm(n - 1), f = uf ? n - 1 : n, tam = (c) => Math.log10(1 + (c.tamanho || 0));
   let melhor = null;
   for (let k = 1; k <= Math.min(cid.max, f); k++) {
     const alvo = palavras.slice(f - k, f).join(" ");
@@ -89,21 +100,22 @@ function acharCidade(tk, cid) {
       const d = distancia(alvo, nome, lim);
       if (d > lim) continue;
       const nota = k * 0.9 - d + tam(lista[0]) * 0.2;
-      if (!melhor || nota > melhor.nota) melhor = { ini: f - k, fim: n, k, nota, cods: lista };
+      if (!melhor || nota > melhor.nota) melhor = { ini: f - k, fim: n, k, nota, cods: lista, evidencia: "aproximada" };
     }
   }
   if (exato && exato.nota >= 2.5 && !(exato.fim === n && melhor && melhor.ini < exato.ini)) return exato;
-  return melhor || exato || null;
+  // Nome de município solto no meio ("Rua Goiânia 123") não é cidade.
+  return melhor;
 }
 
-export function separar(texto, { cidades = null } = {}) {
-  let cep = "";
-  let t = String(texto).replace(/\bcep\b:?/gi, " ").replace(RE_CEP, (_, a, b, c) => { cep = a + b + c; return " , "; });
+export function separarLinha(texto, { municipios = null } = {}) {
+  let cep = "", evidencia = null;
+  const t = String(texto ?? "").slice(0, LINHA_MAX).replace(/\bcep\b:?/gi, " ").replace(RE_CEP, (_, a, b, c) => { cep = a + b + c; return " , "; });
   let tk = limparRotulos(tokenizar(t)), cods = [];
-  if (cidades) {
-    const c = acharCidade(tk, cidades);
+  if (municipios) {
+    const c = acharCidade(tk, municipios);
     if (c) {
-      cods = c.cods;
+      cods = c.cods; evidencia = c.evidencia;
       tk = [...tk.slice(0, c.ini), ...tk.slice(c.fim).map((x, i) => (i === 0 ? { ...x, b: true } : x))];
     }
   }
@@ -127,8 +139,8 @@ export function separar(texto, { cidades = null } = {}) {
   const { compl, bairro } = separarResto(resto);
   const p = (l) => l.map((x) => x.t).join(" ");
   const ruaT = p(rua.filter((x) => x.t !== "n" || rua.length < 3));
-  return { cods, cep, rua: ruaT, num, compl, bairro: bairro || p(antes), endereco: montarEndereco(ruaT, num, compl),
-    corpo, iNum, antes: p(antes) };
+  return { municipios: cods.map((c) => c.cod), evidenciaMunicipio: evidencia, cep, rua: ruaT, numero: num, complemento: compl,
+    bairro: bairro || p(antes), endereco: montarEndereco(ruaT, num, compl), _corpo: corpo, _iNum: iNum, _antes: p(antes) };
 }
 // "numero 125" e "bairro Centro" viram separador; a referência ("perto da igreja", "ao lado do posto
 // de saúde") sai com o substantivo dela. Roda antes da busca da cidade: há município chamado Ponte.
@@ -153,9 +165,9 @@ function limparRotulos(tk) {
   }
   return out;
 }
-export const montarEndereco = (rua, num, compl) => rua + (num || compl ? ", " + [num === "sn" ? "S/N" : num, compl].filter(Boolean).join(" ") : "");
+const montarEndereco = (rua, num, compl) => rua + (num || compl ? ", " + [num === "sn" ? "S/N" : num, compl].filter(Boolean).join(" ") : "");
 
-export function acharNumero(c) {
+function acharNumero(c) {
   const minimo = ehTipo(c[0]?.t, c[1]?.t) ? 2 : 1;
   const virgula = c.findIndex((x, i) => i >= 1 && x.b && (ehNum(x.t) || ehSn(x.t)));
   if (virgula >= 0) return virgula;
@@ -171,7 +183,7 @@ export function acharNumero(c) {
   return -1;
 }
 
-export function separarResto(resto) {
+function separarResto(resto) {
   const compl = [], bairro = [];
   let i = 0;
   while (i < resto.length) {
@@ -188,37 +200,49 @@ export function separarResto(resto) {
   return { compl: compl.join(" "), bairro: b.map((x) => x.t).join(" ") };
 }
 
-// Regras + índice: propõe cortes possíveis entre rua e bairro e fica com o que o motor confirma.
-// Usa só a API pública; não lê a coordenada para decidir.
-export async function geocodificarLinha(geo, texto, { cidades = null, municipio = null, maxCortes = 8 } = {}) {
-  const s = separar(texto, { cidades });
-  const cods = municipio ? [municipio] : s.cods.slice(0, 3).map((c) => c.cod);
-  let melhor = null;
-  const c = s.corpo, p = (l) => l.map((x) => x.t).join(" ");
-  const hip = [{ rua: s.rua, num: s.num, compl: s.compl, bairro: s.bairro, base: true }];
+// Nota da via a partir da qual a rua confirma a cidade lida do texto (GATE_EXATO do motor).
+const VIA_CONFIRMA = 0.92;
+
+// Propõe cortes possíveis entre rua, número e bairro, consulta cada um e fica com o que o índice mais
+// confirma (nome da via, bairro, número, CEP). Devolve o resultado do motor em `resultado` .
+//
+// Muito bairro tem nome de município ("Centro, São Francisco"), então cidade lida sem UF só vale se a
+// rua existir nela. Se não existir, `resultado` vem null, `municipioConfirmado` false e `municipios` traz
+// os palpites: pergunte a cidade e chame de novo com `municipio`. `aceitarNaoConfirmado` desliga isso.
+export async function geocodificarLinha(geo, texto, { municipios = null, municipio = null, maxCortes = 8, aceitarNaoConfirmado = false } = {}) {
+  const s = separarLinha(texto, { municipios });
+  const cods = municipio != null ? [String(municipio)] : s.municipios.slice(0, MAX_HOMONIMOS);
+  const c = s._corpo, p = (l) => l.map((x) => x.t).join(" ");
+  const hip = [{ rua: s.rua, numero: s.numero, complemento: s.complemento, bairro: s.bairro, base: true }];
+  const propor = (fim, numero, ini) => {
+    const r = separarResto(c.slice(ini));
+    hip.push({ rua: p(c.slice(0, fim)), numero, complemento: r.compl, bairro: r.bairro || s._antes });
+  };
   const minimo = ehTipo(c[0]?.t, c[1]?.t) ? 2 : 1;
-  const fimRua = s.iNum >= 0 ? s.iNum : c.length;
-  if (s.iNum < 0) {
-    for (let k = Math.min(fimRua, minimo + maxCortes); k >= minimo; k--) {
-      const r = separarResto(c.slice(k));
-      hip.push({ rua: p(c.slice(0, k)), num: "", compl: r.compl, bairro: r.bairro || s.antes });
-    }
+  if (s._iNum < 0) {
+    for (let k = Math.min(c.length, minimo + maxCortes); k >= minimo; k--) propor(k, "", k);
   } else {
     // O número pode ser do nome da rua, e outro número adiante pode ser a porta.
     for (let k = minimo; k < c.length; k++) {
-      if (k === s.iNum || !(ehNum(c[k].t) || ehSn(c[k].t)) || ROTULO.has(c[k - 1].t)) continue;
-      const r = separarResto(c.slice(k + 1));
-      hip.push({ rua: p(c.slice(0, k)), num: c[k].t, compl: r.compl, bairro: r.bairro || s.antes });
+      if (k !== s._iNum && (ehNum(c[k].t) || ehSn(c[k].t)) && !ROTULO.has(c[k - 1].t)) propor(k, c[k].t, k + 1);
     }
-    const r = separarResto(c.slice(s.iNum + 1));
-    hip.push({ rua: p(c.slice(0, s.iNum + 1)), num: "", compl: r.compl, bairro: r.bairro || s.antes });
+    propor(s._iNum + 1, "", s._iNum + 1);
   }
-  for (const [iC, municipio] of cods.entries()) for (const h of hip) {
+  let melhor = null;
+  for (const [i, cod] of cods.entries()) for (const h of hip) {
     if (!h.rua) continue;
-    const r = await geo.geocodificar(montarEndereco(h.rua, h.num, h.compl), { municipio, bairro: h.bairro, cep: s.cep });
+    const endereco = montarEndereco(h.rua, h.numero, h.complemento);
+    const r = await geo.geocodificar(endereco, { municipio: cod, bairro: h.bairro, cep: s.cep });
     const nota = (r.viaScore || 0) + (r.bairroMatch ? 0.12 : 0) + (r.metodo === "numero" ? 0.1 : 0) + (r.cepMatch ? 0.08 : 0) +
-      Math.min(h.rua.split(" ").length, 8) * 0.01 + (h.base ? 0.03 : 0) - iC * 0.02;
-    if (!melhor || nota > melhor.nota) melhor = { nota, r, h, municipio };
+      Math.min(h.rua.split(" ").length, 8) * 0.01 + (h.base ? 0.03 : 0) - i * 0.02;
+    if (!melhor || nota > melhor.nota) melhor = { nota, r, h, cod, endereco };
   }
-  return { ...s, ...(melhor?.h || {}), cod: melhor?.municipio ?? null, resultado: melhor?.r ?? null };
+  const h = melhor?.h || s;
+  const confirmado = !!melhor && (municipio != null || s.evidenciaMunicipio === "uf" || (melhor.r.viaScore || 0) >= VIA_CONFIRMA);
+  const vale = confirmado || aceitarNaoConfirmado;
+  return {
+    resultado: vale ? melhor?.r ?? null : null, municipio: vale ? melhor?.cod ?? null : null, municipioConfirmado: confirmado,
+    municipios: municipio != null ? cods : s.municipios, evidenciaMunicipio: municipio != null ? "informado" : s.evidenciaMunicipio,
+    endereco: melhor?.endereco ?? s.endereco, rua: h.rua, numero: h.numero, complemento: h.complemento, bairro: h.bairro, cep: s.cep,
+  };
 }

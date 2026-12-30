@@ -3,9 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { criarGeocodificador } from "../../src/index.js";
+import { criarGeocodificador, separarLinha, geocodificarLinha, prepararMunicipios } from "../../src/index.js";
 import { montar, VARIANTES, CIDADE_DADA } from "./variantes.mjs";
-import { separar, prepararCidades, geocodificarLinha } from "./separar.mjs";
 
 const [, , arqAmostra, arqMun, cache, saida, parte = "0", total = "1"] = process.argv;
 fs.mkdirSync(cache, { recursive: true });
@@ -27,7 +26,7 @@ const man = (await (await buscar(BASE + "manifesto.json")).json()).municipios;
 const lista = JSON.parse(fs.readFileSync(arqMun, "utf8")).map((m) => ({ cod: String(m["municipio-id"]), nome: m["municipio-nome"],
   uf: m["UF-sigla"], tamanho: man[m["municipio-id"]]?.entradas || 0 }));
 const porCod = new Map(lista.map((c) => [c.cod, c]));
-const cidades = prepararCidades(lista);
+const cidades = prepararMunicipios(lista);
 const geo = criarGeocodificador({ base: BASE, fetch: buscar, maxMunicipios: 4 });
 const cods = [...new Set(amostra.map((x) => x.cod))].sort();
 
@@ -41,14 +40,14 @@ for (const cod of cods.filter((_, i) => i % total == parte)) for (const x of amo
   x.lat = +x.lat; x.lon = +x.lon;
   const vs = montar(x, porCod.get(cod));
   for (const v of process.env.SO ? process.env.SO.split(",") : VARIANTES) {
-    const { texto, campos } = vs[v], dada = CIDADE_DADA.has(v), op = { cidades: dada ? null : cidades };
+    const { texto, campos } = vs[v], dada = CIDADE_DADA.has(v), op = { municipios: dada ? null : cidades };
     const teto = await geo.geocodificar(campos.endereco, { municipio: cod, bairro: campos.bairro, cep: campos.cep });
     const cru = await geo.geocodificar(texto, { municipio: cod }); // recebe a cidade certa de graça
-    const s = separar(texto, op), codR = dada ? cod : s.cods[0]?.cod;
+    const s = separarLinha(texto, op), codR = dada ? cod : s.municipios[0];
     const regras = codR ? await geo.geocodificar(s.endereco || texto, { municipio: codR, bairro: s.bairro, cep: s.cep }) : null;
-    const i = await geocodificarLinha(geo, texto, { ...op, municipio: dada ? cod : null });
-    out.push({ id: x.id, v, texto, campos, teto: res(teto, x), cru: res(cru, x), regras: { ...res(regras, x), cod: codR, rua: s.rua, num: s.num, bairro: s.bairro, cep: s.cep },
-      indice: { ...res(i.resultado, x), cod: i.cod, rua: i.rua, num: i.num, bairro: i.bairro, cep: i.cep } });
+    const i = await geocodificarLinha(geo, texto, { ...op, municipio: dada ? cod : null, aceitarNaoConfirmado: true });
+    out.push({ id: x.id, v, texto, campos, teto: res(teto, x), cru: res(cru, x), regras: { ...res(regras, x), cod: codR, rua: s.rua, num: s.numero, bairro: s.bairro, cep: s.cep },
+      indice: { ...res(i.resultado, x), cod: i.municipio, rua: i.rua, num: i.numero, bairro: i.bairro, cep: i.cep } });
   }
 }
 fs.writeFileSync(saida, JSON.stringify(out));

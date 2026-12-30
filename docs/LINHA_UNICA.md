@@ -9,8 +9,8 @@ Pergunta: vale treinar um modelo que separe rua, número, bairro, cidade, UF e C
 - Cada endereço foi escrito de 12 formas: 9 comuns (completo, sem vírgula, cidade primeiro, abreviado, sem CEP e UF, sem cidade, curto, com erro de digitação, mínimo) e 3 de estresse (frase com ponto de referência, campos colados, 25% das palavras erradas em ordem sorteada).
 - **Separação perfeita**: os campos certos com a mesma informação do texto (mesmos erros, mesmas abreviações, sem o que o texto não tem).
 - **Candeia sozinho**: o texto inteiro passado como endereço, com o município certo dado de graça. Sem isso o motor nem roda.
-- **Regras**: `bench/linha_unica/separar.mjs`, sem dependência. Acha também a cidade.
-- **Regras + índice**: gera alguns cortes possíveis entre rua, número e bairro e fica com o que o motor confirma no índice.
+- **Regras**: `separarLinha`, em `src/linha.js`, sem dependência. Acha também a cidade.
+- **Regras + índice**: `geocodificarLinha`. Gera alguns cortes possíveis entre rua, número e bairro e fica com o que o motor confirma no índice.
 
 ## Resultado
 
@@ -31,21 +31,39 @@ Até 100 m / acima de 1 km da referência, em %:
 - A cidade foi achada em 97,9% a 100% dos textos que a traziam. Homônimo sem UF é resolvido pelo maior município; regras + índice testa até três.
 - Quase metade dos endereços fica a mais de 100 m mesmo com separação perfeita. Esse erro não é de leitura do texto.
 
+## Texto sem cidade
+
+Quando o texto não traz cidade, as regras sozinhas inventam uma em metade dos casos, porque muito bairro tem nome de município ("São Francisco"). Isso não aparece na tabela acima, em que a cidade está no texto ou é informada. Por isso `geocodificarLinha` só aceita uma cidade lida sem a UF se a rua existir nela. A regra foi escolhida em 503 endereços da metade de ajuste e conferida em 661 da outra:
+
+| Texto | Cidade errada aceita, sem a regra | Com a regra | Cidade certa recusada pela regra |
+|---|---|---|---|
+| sem cidade | 49,8% | 3,3% | 0,3% |
+| cidade sem UF, com vírgulas | 0,3% | 0,0% | 15,1% |
+| frase com ponto de referência | 1,2% | 0,0% | 14,5% |
+| 25% das palavras erradas, sem UF | 2,0% | 0,2% | 34,6% |
+
+Recusar significa devolver os palpites para quem chama perguntar a cidade, sem coordenada. A tabela de resultado acima foi medida com `aceitarNaoConfirmado: true`. Interface que já sabe a cidade deve passar `municipio`.
+
 ## Limites
 
 - **O texto é sintético, montado a partir de campos.** As formas e as regras foram escritas pela mesma pessoa, na mesma tarefa, e as regras viram exemplos das formas de estresse na metade de ajuste. Texto digitado por gente deve ser pior que isto, e não se sabe quanto.
-- Não foi achada fonte pública de endereço brasileiro digitado em texto livre, com licença e gabarito. Os dados do [deepparse](https://github.com/GRAAL-Research/deepparse-address-data) (MIT) incluem o Brasil, mas são gerados com dados do projeto libpostal. Os chamados do 156 do [Recife](https://dados.recife.pe.gov.br/) (ODbL) têm coordenada, mas o endereço já vem em campos.
-- Texto sem cidade e sem município informado não é resolvido: o índice não tem tabela de CEP para município.
+- Não foi achada fonte pública de endereço brasileiro digitado em texto livre, com licença e gabarito:
+  - [deepparse](https://github.com/GRAAL-Research/deepparse-address-data) (MIT): inclui o Brasil, mas é gerado com dados do projeto libpostal.
+  - Chamados do 156 do [Recife](https://dados.recife.pe.gov.br/) (ODbL): têm coordenada, mas o endereço já vem em campos.
+  - [CNPJ da Receita](https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf): tipo, logradouro, número, complemento e bairro vêm em campos separados. Serviria para grafia e abreviação reais, não para a ordem de quem digita numa linha. Dá para excluir MEI e empresário individual pelos campos de opção e natureza jurídica. Os arquivos não foram abertos, então não se sabe quanto erro de digitação há neles.
+  - Google Maps: os [termos](https://cloud.google.com/maps-platform/terms/) (3.2.3) proíbem copiar endereços e usar o conteúdo para treinar, testar ou validar modelos.
+- CEP não serve para achar a cidade: o índice não tem tabela de CEP para município.
 
 ## Quando treinar
 
-Se, em cerca de 200 linhas digitadas por gente, regras + índice ficarem 5 pontos ou mais abaixo da separação perfeita feita à mão. Com 200 linhas dá para ver uma perda de 5 pontos, não de 1.
+Se, em cerca de 200 linhas digitadas por gente, `geocodificarLinha` chegar a um resultado diferente do da separação feita à mão em mais de 5% delas. Não precisa de coordenada: `bench/linha_unica/digitados.mjs` compara os dois resultados. Com 200 linhas, a margem é de cerca de 3 pontos para mais ou para menos perto de 5%.
 
 Nesse caso, o ponto de partida seria um rotulador de palavras linear (CRF ou perceptron) sobre pedaços de palavra, forma do token e vizinhança, com pesos inteiros de 8 bits. Tamanho estimado, não medido: 100 a 300 KB. A inferência é soma de tabela mais Viterbi, em JavaScript puro, e por isso serve ao navegador e ao Jint do servidor MCP. Rede neural em ONNX ou WebAssembly fica de fora: traz dependência e megabytes, e não há ganho medido que pague isso. O modelo entraria como mais um gerador de cortes para o índice confirmar, sem prever coordenada.
 
 ## Repetir
 
 ```
+node bench/linha_unica/digitados.mjs digitados.csv municipios-ibge.json
 node bench/linha_unica/medir.mjs amostra.json municipios-ibge.json cache/ saida.json [parte] [total]
 python3 bench/linha_unica/analisar.py amostra.json manifesto.json saida.json
 ```
