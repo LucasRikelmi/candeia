@@ -2,7 +2,7 @@
 
 Geocodificação de endereços brasileiros que roda no seu próprio código, sem servidor, sem chave de API e sem custo por consulta.
 
-> **Status: v1.3.1.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da `main`. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A `main` já tem mudanças que ainda não estão no npm: posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor).
+> **Status: v1.3.2.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da v1.3.2. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A v1.3.2 traz posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor): **confira essa seção antes de atualizar.**
 
 ## O problema
 
@@ -150,7 +150,7 @@ Fração até 100 m por cor, na mesma metade:
 
 ### Mudança de comportamento em `raio`, `confianca` e cor
 
-Ainda não publicada no npm. Se você usa esses campos para decidir algo, confira:
+Vale a partir da v1.3.2. Se você usa esses campos para decidir algo, confira:
 
 - **`raio` nunca é 0.** O mínimo é 35 m. Código que testa `raio === 0` para achar a porta exata deve usar `status === "verde"`.
 - **`raio` cresceu** e agora depende do que a consulta confirma. Rua sem número com o bairro conferindo e nome em um bairro só parte de 250 m; se o bairro informado desmente a rua, parte de 4 km.
@@ -178,7 +178,7 @@ Três motores nos mesmos endereços: o geocodebr 0.7.0 (entrada em campos separa
 | erro de digitação no nome | 12.990 | 67,8% | 73,0% | 73,0% | +5,2 [+3,7; +6,8] | 9,4% | 9,3% |
 | sem bairro e CEP | 14.314 | 62,5% | 70,1% | 70,1% | +7,6 [+6,2; +9,1] | 18,1% | 13,4% |
 | "S/N" escrito na consulta | 5.516 | 29,1% | 39,8% | 43,0% | +13,9 [+12,2; +15,9] | 24,0% | normal 21,8%, híbrido 20,8% |
-| erro dentro da margem declarada (`desvio_metros` × `raio`, limpo) | 14.314 | 92,7% | 89,7% | 93,5% (95,2% na `main`) | — | — | — |
+| erro dentro da margem declarada (`desvio_metros` × `raio`, limpo) | 14.314 | 92,7% | 89,7% | 93,5% (95,2% na v1.3.2) | — | — | — |
 
 Grafias diferentes da do CNEFE (variantes desenhadas para problemas conhecidos do Candeia; amostras pequenas, sem intervalo):
 
@@ -190,7 +190,7 @@ Grafias diferentes da do CNEFE (variantes desenhadas para problemas conhecidos d
 
 Pareado, na consulta limpa: só o Candeia acerta até 100 m em 1.379 endereços, só o geocodebr em 321.
 
-O motor da `main` foi rodado de novo nestes endereços: nenhum valor da primeira tabela muda mais de 0,1 ponto (com número de porta, 96,1%), fora a margem declarada. As variantes de grafia da segunda tabela e os intervalos são da v1.2.0.
+O motor da v1.3.2 foi rodado de novo nestes endereços: nenhum valor da primeira tabela muda mais de 0,1 ponto (com número de porta, 96,1%), fora a margem declarada. As variantes de grafia da segunda tabela e os intervalos são da v1.2.0.
 
 Leitura:
 
