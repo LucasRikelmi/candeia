@@ -96,7 +96,7 @@ const ponto = (tp, n, la, lo, b = "centro") => ({ tp, n, q: null, l: null, b, c:
 function cidade(dic) {
   const idx = { "9": dic };
   const opts = { blocking: G.construirBlockingIndex(idx), cepIndex: G.construirIndiceCep(idx), cache: new Map() };
-  return (end, cep = "") => G.geocodificar({ codMunicipio: "9", enderecoCru: end, bairro: "", cepConsulta: cep }, idx, opts);
+  return (end, cep = "", bairro = "") => G.geocodificar({ codMunicipio: "9", enderecoCru: end, bairro, cepConsulta: cep }, idx, opts);
 }
 
 test("via que termina em número continua inteira quando existe ('Avenida T 63')", () => {
@@ -210,11 +210,54 @@ test("interpolação respeita o lado da via (paridade)", () => {
   assert.ok(Math.abs(r.coord.lat + 16.7005) < 1e-6);
 });
 
-test("sem vizinho dos dois lados, ou vizinhos a mais de 1 km, não interpola", () => {
-  const g = cidade({ y: [ponto("rua", "100", -16.70, -49.30), ponto("rua", "200", -16.71, -49.30), ponto("rua", "300", -16.711, -49.30)] });
-  assert.notEqual(g("Rua Y, 400").metodo, "interpolacao");
-  assert.notEqual(g("Rua Y, 150").metodo, "interpolacao"); // 100 e 200 a ~1,1 km
-  assert.equal(g("Rua Y, 250").metodo, "interpolacao");
+test("número fora da faixa da via usa o vizinho mais próximo, não o eixo", () => {
+  const g = cidade({ y: ["100", "110", "120", "300", "310"].map((n, i) => ponto("rua", n, -16.70 - +n / 1e5, -49.30)) });
+  const r = g("Rua Y, 330");
+  assert.equal(r.metodo, "interpolacao");
+  assert.ok(Math.abs(r.coord.lat + 16.7031) < 1e-9, JSON.stringify(r.coord));
+});
+
+test("vizinho de número colado vale mesmo gravado no bairro ao lado", () => {
+  const g = cidade({ f: [
+    ponto("rua", "599", -16.7000, -49.3000, "jardim america"), ponto("rua", "930", -16.7050, -49.3000, "jardim america"),
+    ponto("rua", "843", -16.7040, -49.3000, "centro"), ponto("rua", "847", -16.7041, -49.3000, "centro"),
+  ] });
+  const r = g("Rua F, 845", "", "Jardim América");
+  assert.ok(Math.abs(r.coord.lat + 16.70405) < 2e-5, JSON.stringify(r.coord));
+});
+
+test("homônima distante não vence quando o bairro informado existe na via", () => {
+  const g = cidade({ m: [
+    ponto("beco", "60", -16.7000, -49.3000, "vila a"), ponto("beco", "62", -16.7001, -49.3000, "vila a"), ponto("beco", "64", -16.7002, -49.3000, "vila a"),
+    ponto("beco", "84", -16.8000, -49.3000, "vila b"), ponto("beco", "86", -16.8001, -49.3000, "vila b"),
+  ] });
+  const r = g("Beco M, 85", "", "Vila A");
+  assert.ok(Math.abs(r.coord.lat + 16.7) < 0.001, JSON.stringify(r.coord));
+});
+
+test("número gravado no lugar errado não arrasta a estimativa", () => {
+  const g = cidade({ w: [
+    ...["40", "42", "44", "48", "50"].map((n) => ponto("rua", n, -16.70 - +n / 1e5, -49.30)),
+    ponto("rua", "46", -16.7060, -49.30), // vizinho imediato a ~600 m dos outros
+  ] });
+  const r = g("Rua W, 47");
+  assert.ok(Math.abs(r.coord.lat + 16.70047) < 5e-5, JSON.stringify(r.coord));
+});
+
+test("número repetido longe na via: fica a ocorrência cercada pelos vizinhos, sem virar verde", () => {
+  const g = cidade({ z: [
+    ponto("rua", "214", -16.7100, -49.30), // solta, a ~1 km
+    ponto("rua", "210", -16.7001, -49.30), ponto("rua", "214", -16.7002, -49.30), ponto("rua", "218", -16.7003, -49.30),
+  ] });
+  const r = g("Rua Z, 214");
+  assert.equal(r.metodo, "numero");
+  assert.ok(Math.abs(r.coord.lat + 16.7002) < 1e-9, JSON.stringify(r.coord));
+  assert.notEqual(r.status, "verde");
+});
+
+test("vizinhos que se contradizem (raio acima de 1 km) não valem: fica o eixo da rua", () => {
+  const g = cidade({ n: ["1", "2", "3", "5", "6", "8"].map((n, i) => ponto("nucleo", n, -16.70 - i * 0.015 * (i % 2 ? 1 : -1), -49.30)) });
+  assert.equal(g("Núcleo N, 4").metodo, "eixo");
 });
 
 test("rua achada por semelhança usa o ponto do número, sem virar verde", () => {
