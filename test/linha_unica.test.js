@@ -20,6 +20,10 @@ for (const [texto, esperado] of [
   ["rua 15 de novembro 80 centro goiania", ["rua 15 de novembro", "80", "centro", "5208707", ""]],
   ["avenida t 63 1200 setor bueno goiania", ["avenida t 63", "1200", "setor bueno", "5208707", ""]],
   ["rua das flores123centro bwlo horizonte", ["rua das flores", "123", "centro", "3106200", ""]],
+  ["Rua das Flores, 7.522, Apto 101 - Centro, Goiânia - GO", ["rua das flores", "7522", "centro", "5208707", ""]],
+  ["Rua das Flores (antiga Rua A), 123 - Centro, Goiânia - GO", ["rua das flores", "123", "centro", "5208707", ""]],
+  ["Goiânia GO, Zona Rural, Fazenda Boa Vista, s/n", ["fazenda boa vista", "sn", "zona rural", "5208707", ""]],
+  ["moro na avenida das flores, 123, centro, goiania", ["avenida das flores", "123", "centro", "5208707", ""]],
   ["moro na rua das flores numero 123 no bairro centro em belo horizonte perto da ponte", ["rua das flores", "123", "centro", "3106200", ""]],
 ]) test(`linha única: ${texto}`, () => assert.deepEqual(ler(texto), esperado));
 

@@ -18,7 +18,13 @@ const TIPO_ABREV = new Set(["r", "av", "al", "tv", "trav", "rod", "est", "estr",
 const TIPO_FORTE = new Set(["rua", "avenida", "alameda", "travessa", "praca", "rodovia", "estrada", "viela", "beco", "ladeira", "largo"]);
 const RE_CEP = /\b(\d{2})\.?(\d{3})-?(\d{3})\b/;
 const ROTULO = new Set(["sala", "sl", "apto", "ap", "apartamento", "bloco", "bl", "quadra", "qd", "qda", "q", "lote", "lt", "l", "loja", "lj",
-  "casa", "cs", "andar", "box", "galpao", "km", "conjunto", "conj", "cj", "modulo", "torre", "edificio", "ed"]);
+  "casa", "cs", "apt", "salas", "sls", "lotes", "unid", "unidade", "letra", "gleba", "gl", "andar", "box", "galpao", "km", "conjunto", "conj", "cj", "modulo", "torre", "edificio", "ed"]);
+// Tipos rurais que abrem o endereço no lugar de "rua". Ficam fora de TIPO_FORTE porque também são bairro.
+const TIPO_RURAL = new Set(["sitio", "fazenda", "faz", "povoado", "pov", "localidade", "loc", "comunidade", "linha", "ramal", "corrego",
+  "assentamento", "chacara", "vicinal", "travessao", "igarape"]);
+const ABERTURA = new Set(["fica", "moro", "entregar", "entrega", "o", "endereco", "e", "em", "na", "no"]);
+// Trecho que nunca é a rua, mesmo vindo logo antes do número.
+const RE_SO_BAIRRO = /^(?:centro|sede|rural|(?:zona|area|z) (?:rural|urbana)(?: d.*)?)$/;
 const SOLTO = new Set(["terreo", "fundos", "frente", "sobrado", "sobreloja", "esquina", "parte", "anexo"]);
 const ehNum = (t) => /^\d{1,6}[a-z]?$/.test(t || "");
 const ehSn = (t) => t === "sn" || t === "s/n";
@@ -110,7 +116,9 @@ function acharCidade(tk, cid) {
 
 export function separarLinha(texto, { municipios = null } = {}) {
   let cep = "", evidencia = null;
-  const t = String(texto ?? "").slice(0, LINHA_MAX).replace(/\bcep\b:?/gi, " ").replace(RE_CEP, (_, a, b, c) => { cep = a + b + c; return " , "; });
+  const t = String(texto ?? "").slice(0, LINHA_MAX).replace(/\bcep\b:?/gi, " ").replace(RE_CEP, (_, a, b, c) => { cep = a + b + c; return " , "; })
+    .replace(/\([^)]*\)/g, " ")                              // "Rua P (Loteamento X), 300"
+    .replace(/(^|[^\d.,])(\d{1,3})\.(\d{3})(?![\d.])/g, "$1$2$3"); // "7.522" é 7522
   let tk = limparRotulos(tokenizar(t)), cods = [];
   if (municipios) {
     const c = acharCidade(tk, municipios);
@@ -120,12 +128,9 @@ export function separarLinha(texto, { municipios = null } = {}) {
     }
   }
   while (tk.length > 1 && ["em", "na", "no", "cidade"].includes(tk.at(-1).t)) tk.pop();
-  // Onde a rua começa: tipo de via no começo ou depois de vírgula; senão, o primeiro tipo do texto.
-  const ehInicio = (x, i) => TIPO_FORTE.has(x.t) || (TIPO_ABREV.has(x.t) && tk[i + 1] && !tk[i + 1].b);
-  let ini = tk.findIndex((x, i) => (i === 0 || x.b) && ehInicio(x, i));
-  if (ini < 0) ini = tk.findIndex(ehInicio);
-  if (ini < 0) ini = 0;
-  const antes = tk.slice(0, ini);
+  const ini = acharInicio(tk);
+  let antes = tk.slice(0, ini);
+  while (antes.length && ABERTURA.has(antes[0].t)) antes = antes.slice(1); // "fica em Centro, na rua x"
   const corpo = tk.slice(ini);
   const iNum = acharNumero(corpo);
   let rua, num = "", resto;
@@ -140,7 +145,7 @@ export function separarLinha(texto, { municipios = null } = {}) {
   const p = (l) => l.map((x) => x.t).join(" ");
   const ruaT = p(rua.filter((x) => x.t !== "n" || rua.length < 3));
   return { municipios: cods.map((c) => c.cod), evidenciaMunicipio: evidencia, cep, rua: ruaT, numero: num, complemento: compl,
-    bairro: bairro || p(antes), endereco: montarEndereco(ruaT, num, compl), _corpo: corpo, _iNum: iNum, _antes: p(antes) };
+    bairro: (ini > 0 && corpo[0].b && p(antes)) || bairro || p(antes), endereco: montarEndereco(ruaT, num, compl), _corpo: corpo, _iNum: iNum, _antes: p(antes) };
 }
 // "numero 125" e "bairro Centro" viram separador; a referência ("perto da igreja", "ao lado do posto
 // de saúde") sai com o substantivo dela. Roda antes da busca da cidade: há município chamado Ponte.
@@ -167,13 +172,44 @@ function limparRotulos(tk) {
 }
 const montarEndereco = (rua, num, compl) => rua + (num || compl ? ", " + [num === "sn" ? "S/N" : num, compl].filter(Boolean).join(" ") : "");
 
+// Onde a rua começa: tipo de via no começo ou depois de vírgula; senão, o trecho logo antes de
+// ", 123" ou ", s/n"; senão, o primeiro tipo no meio do texto ("centro rua x", "moro na rua x").
+function acharInicio(tk) {
+  const ehInicio = (x, i) => TIPO_FORTE.has(x.t) || (TIPO_ABREV.has(x.t) && tk[i + 1] && !tk[i + 1].b);
+  const tipoClaro = (x) => TIPO_FORTE.has(x.t) || x.t === "r" || x.t === "av";
+  let ini = tk.findIndex((x, i) => (i === 0 || x.b) && ehInicio(x, i));
+  if (ini >= 0) return ini;
+  const num = tk.findIndex((x, i) => i > 0 && x.b && (ehNum(x.t) || ehSn(x.t)));
+  if (num > 0) {
+    let fim = num;
+    while (fim > 0) {
+      let k = fim - 1;
+      while (k > 0 && !tk[k].b) k--;
+      if (!RE_SO_BAIRRO.test(tk.slice(k, fim).map((x) => x.t).join(" "))) {
+        const dentro = tk.findIndex((x, i) => i >= k && i < fim && tipoClaro(x)); // "na rua x, 123"
+        return dentro > k && /^\d{1,2}[ao]$/.test(tk[dentro - 1].t) ? dentro - 1 : Math.max(dentro, k);
+      }
+      fim = k;
+    }
+    return 0;
+  }
+  ini = tk.findIndex((x, i) => (i === 0 || x.b) && TIPO_RURAL.has(x.t));
+  if (ini >= 0) return ini;
+  ini = tk.findIndex(ehInicio);
+  if (ini > 0 && /^\d{1,2}[ao]$/.test(tk[ini - 1].t)) ini--; // "10a rua 38"
+  if (ini < 0) ini = tk.findIndex((x) => TIPO_RURAL.has(x.t));
+  return Math.max(ini, 0);
+}
+
 function acharNumero(c) {
   const minimo = ehTipo(c[0]?.t, c[1]?.t) ? 2 : 1;
   const virgula = c.findIndex((x, i) => i >= 1 && x.b && (ehNum(x.t) || ehSn(x.t)));
-  if (virgula >= 0) return virgula;
+  // "s/n" escrito vale mais que um número solto antes dele ("linha 14 gleba 13 s/n").
+  const sn = c.findIndex((x, i) => i >= minimo && ehSn(x.t));
+  if (virgula >= 0 && (sn < 0 || virgula <= sn)) return virgula;
+  if (sn >= 0) return sn;
   for (let i = minimo; i < c.length; i++) {
     const { t } = c[i], prox = c[i + 1];
-    if (ehSn(t)) return i;
     if (!ehNum(t)) continue;
     if (ROTULO.has(c[i - 1].t) || TIPOS_RODOVIA.has(c[i - 1].t) && /^\d{2,3}$/.test(t)) continue;
     if (prox && !prox.b && (prox.t === "de" || prox.t === "km")) continue;      // "15 de novembro"
@@ -216,13 +252,13 @@ export async function geocodificarLinha(geo, texto, { municipios = null, municip
   const hip = [{ rua: s.rua, numero: s.numero, complemento: s.complemento, bairro: s.bairro, base: true }];
   const propor = (fim, numero, ini) => {
     const r = separarResto(c.slice(ini));
-    hip.push({ rua: p(c.slice(0, fim)), numero, complemento: r.compl, bairro: r.bairro || s._antes });
+    hip.push({ rua: p(c.slice(0, fim)), numero, complemento: r.compl, bairro: (s._antes && c[0].b && s._antes) || r.bairro || s._antes });
   };
   const minimo = ehTipo(c[0]?.t, c[1]?.t) ? 2 : 1;
   if (s._iNum < 0) {
     for (let k = Math.min(c.length, minimo + maxCortes); k >= minimo; k--) propor(k, "", k);
-  } else {
-    // O número pode ser do nome da rua, e outro número adiante pode ser a porta.
+  } else if (!c[s._iNum].b && s.numero !== "sn") {
+    // Sem vírgula antes, o número pode ser do nome da rua, e outro adiante pode ser a porta.
     for (let k = minimo; k < c.length; k++) {
       if (k !== s._iNum && (ehNum(c[k].t) || ehSn(c[k].t)) && !ROTULO.has(c[k - 1].t)) propor(k, c[k].t, k + 1);
     }
