@@ -15,7 +15,7 @@ const CASOS = [
   ["Rua Sessenta e Oito, 220", "", "", "verde", "68"],                    // extenso composto
   ["QD 41 LT 3, RUA 12", "", "", "verde", "12"],                          // #15 Q/L antes da via
   ["Rua 10 esq. com Av. Goiás", "", "", "amarelo", "10"],                 // #16 cruzamento
-  ["Rod. GO-070 km 4", "", "", "azul", "go 070"],                         // km como número + teto g=3
+  ["Rod. GO-070 km 4", "", "", "amarelo", "go 070"],                      // km não confirma porta
   ["Rua 80, 15", "Jardim Primavera", "74920123", "laranja", null],        // #4 guarda numérica + #17 CEP
   ["Rua das Flores, 120", "", "", "amarelo", "das flores"],               // teto g=4
 ];
@@ -34,10 +34,25 @@ test("rua 80 não casa com rua 8 (#4)", () => {
   assert.notEqual(r.viaKey, "8");
 });
 
-test("km da rodovia vira número de porta", () => {
+test("km da rodovia aproxima o ponto, mas não confirma número de porta", () => {
   const r = geo("Rod. GO-070 km 4");
-  assert.equal(r.numero, "4");
+  assert.equal(r.numero, null);
   assert.equal(r.km, "4");
+  assert.equal(r.metodo, "eixo");
+});
+
+test("km igual a um número gravado na rodovia: nunca verde, e o raio é o da via toda", () => {
+  const ponto = (n) => ({ tp: "rodovia", n: String(n), q: null, l: null, b: "", c: "", la: -10, lo: -50 + n / 100, g: 1, k: 1 });
+  const idx = { 1: { "br 999": [1, 5, 10, 19, 30, 40].map(ponto) } };
+  const opts = { blocking: G.construirBlockingIndex(idx), cache: new Map() };
+  const g = (e) => G.geocodificar({ codMunicipio: "1", enderecoCru: e }, idx, opts);
+  const r = g("Rodovia BR 999 KM 19, S/N");
+  assert.equal(r.status, "laranja");
+  assert.equal(r.metodo, "eixo");
+  assert.ok(Math.abs(r.coord.lon - -49.81) < 1e-9); // o trecho mais perto do km 19
+  assert.ok(r.raio > 10000, String(r.raio));
+  assert.equal(g("Rodovia BR 999, 19").status, "verde"); // número de porta continua confirmando
+  assert.equal(g("Rodovia BR 999 KM 7, 30").numero, "30");
 });
 
 test("município não indexado → vermelho", () => {

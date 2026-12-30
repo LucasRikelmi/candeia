@@ -240,7 +240,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     q.quadra = q._pos.quadra;
     q.lote = q._pos.lote;
     q.numero = q._pos.numero;
-    q.km = null;
+    if (/\bkm\b/.test(lit.via)) q.km = null; // "RODOVIA KM 44": o km é o nome da via
     q.viaSemNumero = q.viaEstruturada = null;
   }
   if (!q.via) return falha("vermelho", "Via não extraída da consulta");
@@ -586,7 +586,11 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
       metodo = "interpolacao";
       motivo = `Número interpolado entre ${interp.vizinhos[0]} e ${interp.vizinhos[1]}`;
     } else {
-      ({ coord, raio } = geomedoidComRaio(pool, bairroNorm, q.quadra, ehRodovia, q.numero, snExplicito));
+      // Candeia — o km só aproxima o ponto do trecho; nunca confirma porta: o número gravado no CNEFE
+      // em rodovia ora é km, ora é porta, e não dá para saber qual. Por isso o raio é o da via toda.
+      const usaKm = ehRodovia && q.km != null && !Number(q.numero);
+      ({ coord, raio } = geomedoidComRaio(pool, bairroNorm, q.quadra, ehRodovia, usaKm ? String(Math.round(q.km)) : q.numero, snExplicito));
+      if (usaKm && coord) raio = raioIncerteza(coord, pool);
     }
     if (!coord) { coord = { lat: m.c.la ?? m.c.lat, lon: m.c.lo ?? m.c.lon }; raio = null; }
     if (status === "amarelo" && raio != null && raio > RAIO_AMARELO_MAX) {

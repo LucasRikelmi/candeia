@@ -52,7 +52,7 @@ test("rodovia normalizada e km extraído", () => {
   const e = extrairEntidades("RODOVIA GO-040 KM-28");
   assert.equal(e.via, "go 040");
   assert.equal(e.km, "28");
-  assert.equal(e.numero, "28");
+  assert.equal(e.numero, null);
 });
 
 test("km decimal não vaza para o nome da via", () => {
@@ -67,7 +67,7 @@ test("sigla de qualquer UF seguida de número vira rodovia", () => {
   const e = extrairEntidades("SP-330 KM 100");
   assert.equal(e.tipo, "sp");
   assert.equal(e.via, "330");
-  assert.equal(e.numero, "100");
+  assert.equal(e.km, "100");
   assert.equal(extrairEntidades("Rod. PR 281").via, "pr 281");
   assert.equal(extrairEntidades("Estrada RS 647").via, "rs 647");
 });
@@ -138,5 +138,24 @@ test("tipos rurais do CNEFE saem do nome da via", () => {
   for (const [end, via] of [["Povoado Junco", "junco"], ["Servidão José Meiser, 100", "jose meiser"],
     ["Aldeia Apeti", "apeti"], ["Entrada São João Velho", "sao joao velho"], ["Corredor Boiadeiro", "boiadeiro"]]) {
     assert.equal(extrairEntidades(end).via, via, end);
+  }
+});
+
+// Candeia — o km é marco da rodovia e não vira número de porta. Endereços inventados.
+test("km e número de porta não se misturam", () => {
+  for (const [end, numero, km] of [
+    ["Rodovia XX 247 - KM 25,5, SN", null, "25.5"],       // a vírgula decimal não antecede a porta
+    ["Rodovia BR 999 KM 51,2, 320", "320", "51.2"],
+    ["Rodovia BR 999, KM 76, 28271", "28271", "76"],      // porta depois do km
+    ["Rodovia BR 999, KM 21, 159", "159", "21"],
+    ["Rodovia BR 999, KM02", null, "02"],
+    ["Rodovia BR 999 KM, 09, S/N", null, "09"],
+    ["BR 999, 01 KM, Bairro Tal", null, null],            // distância, não porta
+    ["Linha 630 KM 28", null, "28"],
+    ["Rua Kmart, 10", "10", null],
+    ["Rua Tal,, 1265", "1265", null],                     // vírgula repetida
+  ]) {
+    const e = extrairEntidades(end);
+    assert.deepEqual([e.numero, e.km], [numero, km], end);
   }
 });
