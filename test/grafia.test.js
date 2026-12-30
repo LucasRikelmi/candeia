@@ -11,7 +11,7 @@ const linha = (tp, x0, qtd = 4) => Array.from({ length: qtd }, (_, i) => ({ tp, 
   l: null, b: "centro", c: "70000000", la: -10, lo: -50 + (x0 + i * 20) / 109600, g: 1, k: 1 }));
 const nomes = ["ruy barbosa", "raphael sampaio", "thereza cristina", "15 de novembro", "vii de setembro",
   "primeiro de maio", "dom pedro ii", "pio x", "projetada 5", "maj joao alves", "padre anchieta",
-  "santa luzia", "getulio vargas", "sala 9", "bloco 5", "i"];
+  "santa luzia", "25 de marco", "oswaldo cruz", "conde matarazzo", "getulio vargas", "sala 9", "bloco 5", "i"];
 const idx = { [COD]: Object.fromEntries(nomes.map((v, i) => [v, linha("rua", i * 3000)])) };
 const opts = { blocking: G.construirBlockingIndex(idx), cepIndex: G.construirIndiceCep(idx), cache: new Map() };
 const geo = (enderecoCru) => G.geocodificar({ codMunicipio: COD, enderecoCru, bairro: "", cepConsulta: "" }, idx, opts);
@@ -27,6 +27,7 @@ const casa = (pares, score) => {
 test("grafia antiga: y/i", () => casa([["Rua Rui Barbosa, 20", "ruy barbosa"]], SCORE_GRAFIA));
 test("grafia antiga: ph/f", () => casa([["Rua Rafael Sampaio, 20", "raphael sampaio"]], SCORE_GRAFIA));
 test("grafia antiga: th/t", () => casa([["Rua Tereza Cristina, 20", "thereza cristina"]], SCORE_GRAFIA));
+test("grafia antiga: w/v", () => casa([["Rua Osvaldo Cruz, 20", "oswaldo cruz"]], SCORE_GRAFIA));
 test("grafia antiga não mexe em rua de uma letra", () => {
   assert.equal(chaveGrafia("y"), "y");
   assert.notEqual(geo("Rua Y, 20").viaKey, "i");
@@ -36,6 +37,7 @@ test("romano, algarismo e extenso são o mesmo nome, nos dois sentidos", () => c
   ["Rua XV de Novembro, 20", "15 de novembro"], ["Rua Quinze de Novembro, 20", "15 de novembro"],
   ["Rua 7 de Setembro, 20", "vii de setembro"], ["Rua Sete de Setembro, 20", "vii de setembro"],
 ]));
+test("dia por extenso sem o 'e'", () => casa([["Rua Vinte Cinco de Março, 20", "25 de marco"]]));
 test("ordinal: 1º, 1 e primeiro", () => casa([
   ["Rua 1º de Maio, 20", "primeiro de maio"], ["Rua 1o de Maio, 20", "primeiro de maio"],
   ["Rua I de Maio, 20", "primeiro de maio"], ["Rua Dom Pedro Segundo, 20", "dom pedro ii"],
@@ -48,7 +50,7 @@ test("romano de uma letra só vale depois de nome de regente ou em data", () => 
 
 test("título abreviado na consulta ou no índice", () => casa([
   ["Rua Major João Alves, 20", "maj joao alves"], ["Rua Pe. Anchieta, 20", "padre anchieta"],
-  ["Rua Sta. Luzia, 20", "santa luzia"],
+  ["Rua Sta. Luzia, 20", "santa luzia"], ["Rua Cde. Matarazzo, 20", "conde matarazzo"],
 ]));
 test("título: sigla seguida de número continua sendo rodovia, e 'sen denominacao' fica como está", () => {
   assert.equal(chaveGrafia("pe 15"), "pe 15");

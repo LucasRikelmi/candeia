@@ -9,7 +9,7 @@
 // Só em palavras de 3 letras ou mais: "Rua Y" é a rua da letra Y, não a "Rua I".
 export function grafiaAntiga(tok) {
   if (tok.length < 3 || /\d/.test(tok)) return tok;
-  return tok.replace(/ph/g, "f").replace(/th/g, "t").replace(/y/g, "i");
+  return tok.replace(/ph/g, "f").replace(/th/g, "t").replace(/y/g, "i").replace(/w/g, "v");
 }
 
 // --- Regra 2: romano, ordinal e extenso viram algarismo ----------------------------------------
@@ -28,7 +28,15 @@ const _MESES = new Set(["janeiro", "fevereiro", "marco", "abril", "maio", "junho
 const _REGENTES = new Set(["pedro", "joao", "pio", "jorge", "manuel", "manoel", "henrique", "carlos",
   "afonso", "leopoldo", "paulo", "luis", "luiz"]);
 
-export function numeroCanonico(tokens) {
+// "Vinte cinco de março", sem o "e", chega aqui como "20 5 de marco".
+function _juntarDezena(tokens) {
+  const i = tokens.findIndex((t, j) => /^[23]0$/.test(t) && /^[1-9]$/.test(tokens[j + 1] || "") &&
+    tokens[j + 2] === "de" && _MESES.has(tokens[j + 3]));
+  return i < 0 ? tokens : [...tokens.slice(0, i), String(+tokens[i] + +tokens[i + 1]), ...tokens.slice(i + 2)];
+}
+
+export function numeroCanonico(entrada) {
+  const tokens = _juntarDezena(entrada);
   return tokens.map((t, i) => {
     if (t === "catorze") return "14"; // extensoParaNumeral só conhece "quatorze"
     if (_ORDINAL.has(t)) return _ORDINAL.get(t);
@@ -45,13 +53,14 @@ export function numeroCanonico(tokens) {
 // --- Regra 3: abreviação de título --------------------------------------------------------------
 // "d" (dom/dona) e "s" (são/santo/santa) ficam de fora: são ambíguas.
 export const TITULOS = {
-  maj: "major", cel: "coronel", cap: "capitao", ten: "tenente", sgt: "sargento", sarg: "sargento",
+  maj: "major", cel: "coronel", cap: "capitao", ten: "tenente", tte: "tenente", sgt: "sargento", sarg: "sargento",
   sd: "soldado", gal: "general", gen: "general", mal: "marechal", alm: "almirante", brig: "brigadeiro",
   cmte: "comandante", cte: "comandante",
   dr: "doutor", dra: "doutora", prof: "professor", profa: "professora", eng: "engenheiro",
   pe: "padre", sta: "santa", sto: "santo", mons: "monsenhor", con: "conego", cgo: "conego", fr: "frei",
   gov: "governador", pres: "presidente", sen: "senador", dep: "deputado", pref: "prefeito",
-  ver: "vereador", min: "ministro", des: "desembargador", emb: "embaixador",
+  ver: "vereador", min: "ministro", minist: "ministro", des: "desembargador", emb: "embaixador",
+  cons: "conselheiro", cde: "conde", cdor: "comendador", vol: "voluntario",
   visc: "visconde", exp: "expedicionario", jorn: "jornalista",
 };
 export function expandirTitulos(tokens) {
