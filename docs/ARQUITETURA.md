@@ -299,6 +299,16 @@ Ajustes feitos na amostra do benchmark (132 municípios) e validados numa amostr
 
 No município fatiado, o desempate entre grafias da mesma via agora usa a contagem do índice de vias. Antes usava o tamanho da lista em memória, que é zero para fatia ainda não baixada, e podia escolher outra via.
 
+### Km de rodovia não é número de porta (2026-12-30)
+
+O km virava número de porta quando faltava número. Como o CNEFE grava ora km, ora porta nesse campo, a igualdade não prova nada: a resposta saía verde, com raio 0, a até 81 km do lugar. Havia ainda dois erros de leitura: em "KM 25,5" a vírgula decimal era tomada como a que antecede a porta (número 5), e em "BR 364, KM 76, 28271" o número de verdade era ignorado.
+
+- O km sai do texto antes da leitura e só volta em `km`. `numero` traz só número de porta.
+- Em rodovia sem número de porta, o km ainda escolhe o trecho mais próximo, mas não confirma o endereço, e o raio passa a ser o da via toda (dentro do CEP informado, quando há pontos nele).
+- Vírgula repetida ("Rua Tal,, 1265") não esconde mais o número.
+
+Medido em 117 endereços com km e coordenada que não vem do CNEFE (amostra de desenvolvimento): verdes 13 → 1, verdes com erro acima de 1 km 9 → 1, e o raio, quando existe, cobre o erro em 57 de 78 respostas (eram 10 de 36). O ponto em si quase não melhora: 3,4% até 100 m antes e depois. O índice não guarda se o número gravado é km ou porta, então localizar pelo km exige regerar o índice. O benchmark do CI não tem consulta com km e fica igual.
+
 ### Comparação com o geocodebr na amostra de ajuste
 
 Substituída no README pela comparação numa amostra nova (rodada 12). Fica aqui como registro.
