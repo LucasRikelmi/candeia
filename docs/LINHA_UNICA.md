@@ -1,6 +1,6 @@
 # Endereço digitado numa linha só
 
-Pergunta: vale treinar um modelo que separe rua, número, bairro, cidade, UF e CEP de um texto livre? Medido em 2026-12-30 com a versão 1.3.1. **Resposta: ainda não.** Um separador por regras chega ao mesmo acerto da separação perfeita nas formas comuns de escrever.
+Pergunta: vale treinar um modelo que separe rua, número, bairro, cidade, UF e CEP de um texto livre? Medido em 2026-12-30 com a versão 1.3.1 e, depois, com endereços do CNPJ. **Resposta: ainda não.** Um separador por regras chega ao mesmo acerto da separação perfeita nas formas comuns de escrever.
 
 ## Como foi medido
 
@@ -44,17 +44,42 @@ Quando o texto não traz cidade, as regras sozinhas inventam uma em metade dos c
 
 Recusar significa devolver os palpites para quem chama perguntar a cidade, sem coordenada. A tabela de resultado acima foi medida com `aceitarNaoConfirmado: true`. Interface que já sabe a cidade deve passar `municipio`.
 
+## Teste com endereços do CNPJ
+
+A amostra acima vem de poucas bases. Para ver grafia real de cadastro, o teste foi repetido com os [dados abertos do CNPJ](https://dados.gov.br/dados/conjuntos-dados/cadastro-nacional-da-pessoa-juridica---cnpj) (Receita Federal, arquivo de 2026-12, licença Creative Commons Atribuição). Só estabelecimentos ativos, sem MEI, empresário individual e pessoa física, no máximo 10 por município. Nome, telefone e e-mail não foram guardados, e nenhum endereço está neste repositório.
+
+O CNPJ não tem coordenada. O que se mede é o percentual de textos em que regras + índice dão um ponto a mais de 100 m do ponto da separação perfeita. É um teto para a perda: um resultado diferente nem sempre é pior.
+
+As regras foram corrigidas olhando uma primeira amostra (1.439 endereços) e congeladas. Os números são de uma segunda, com 1.500 endereços novos em 793 municípios, medida uma vez:
+
+| Formas | Candeia sozinho | Regras + índice | IC 95% |
+|---|---|---|---|
+| **As 9 comuns** | 42,1% | **3,1%** | 2,3 a 4,1 |
+| pior das comuns (erro de digitação) | 49,5% | 6,3% | 5,0 a 7,6 |
+| **3 de estresse** | 70,6% | **10,2%** | 8,9 a 11,6 |
+| frase com ponto de referência | 78,5% | 9,3% | 7,7 a 11,3 |
+| campos colados | 73,9% | 10,9% | 9,1 a 12,9 |
+| 25% das palavras erradas | 59,4% | 10,4% | 8,7 a 12,1 |
+
+- **Efeito da correção**, em 500 desses endereços: de 3,8% para 3,0% nas comuns e de 10,7% para 9,6% nas de estresse. Na metade de medição da amostra anterior (661 endereços), até 100 m da referência: de 53,1% para 54,4% nas comuns e de 49,5% para 51,1% nas de estresse.
+- **Separação à mão**: em 200 dos endereços novos, os campos foram revistos à mão antes de rodar as regras (28 corrigidos), um texto por endereço em 10 formas, sem as duas com erro sorteado. Resultado diferente em 10, ou 5,0% (IC 95%: 2,7 a 9,0). Com as regras antigas também eram 10.
+- O que sobra: rodovia sem sigla, tipo de via raro ou repetido, bairro e rua sem separação nenhuma, e campo que já vem errado no cadastro.
+
 ## Limites
+
+- **O teste do CNPJ não substitui texto de gente.** A grafia é real, mas a ordem e a pontuação da linha continuam montadas por programa.
 
 - **O texto é sintético, montado a partir de campos.** As formas e as regras foram escritas pela mesma pessoa, na mesma tarefa, e as regras viram exemplos das formas de estresse na metade de ajuste. Texto digitado por gente deve ser pior que isto, e não se sabe quanto.
 - Não foi achada fonte pública de endereço brasileiro digitado em texto livre, com licença e gabarito:
   - [deepparse](https://github.com/GRAAL-Research/deepparse-address-data) (MIT): inclui o Brasil, mas é gerado com dados do projeto libpostal.
   - Chamados do 156 do [Recife](https://dados.recife.pe.gov.br/) (ODbL): têm coordenada, mas o endereço já vem em campos.
-  - [CNPJ da Receita](https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf): tipo, logradouro, número, complemento e bairro vêm em campos separados. Serviria para grafia e abreviação reais, não para a ordem de quem digita numa linha. Dá para excluir MEI e empresário individual pelos campos de opção e natureza jurídica. Os arquivos não foram abertos, então não se sabe quanto erro de digitação há neles.
+  - CNPJ da Receita: os campos vêm separados. Serve para grafia e abreviação reais (teste acima), não para a ordem de quem digita numa linha.
   - Google Maps: os [termos](https://cloud.google.com/maps-platform/terms/) (3.2.3) proíbem copiar endereços e usar o conteúdo para treinar, testar ou validar modelos.
 - CEP não serve para achar a cidade: o índice não tem tabela de CEP para município.
 
 ## Quando treinar
+
+Com o CNPJ, as formas comuns ficam abaixo do limite de 5%, e a amostra separada à mão fica em cima dele, sem ultrapassar. Só as formas de estresse passam, e elas foram inventadas para quebrar as regras: não se sabe com que frequência aparecem. Por isso a resposta continua sendo não treinar. O critério segue valendo para texto real:
 
 Se, em cerca de 200 linhas digitadas por gente, `geocodificarLinha` chegar a um resultado diferente do da separação feita à mão em mais de 5% delas. Não precisa de coordenada: `bench/linha_unica/digitados.mjs` compara os dois resultados. Com 200 linhas, a margem é de cerca de 3 pontos para mais ou para menos perto de 5%.
 
