@@ -14,10 +14,10 @@ const CASOS = [
   ["AV BRASIL, 340", "", "", "verde", "brasil"],                          // número exato
   ["Rua Sessenta e Oito, 220", "", "", "verde", "68"],                    // extenso composto
   ["QD 41 LT 3, RUA 12", "", "", "verde", "12"],                          // #15 Q/L antes da via
-  ["Rua 10 esq. com Av. Goiás", "", "", "amarelo", "10"],                 // #16 cruzamento
-  ["Rod. GO-070 km 4", "", "", "amarelo", "go 070"],                      // km não confirma porta
+  ["Rua 10 esq. com Av. Goiás", "", "", "laranja", "10"],                 // #16 cruzamento; sem bairro, o ponto da rua não é amarelo
+  ["Rod. GO-070 km 4", "", "", "laranja", "go 070"],                      // km não confirma porta
   ["Rua 80, 15", "Jardim Primavera", "74920123", "laranja", null],        // #4 guarda numérica + #17 CEP
-  ["Rua das Flores, 120", "", "", "amarelo", "das flores"],               // teto g=4
+  ["Rua das Flores, 120", "", "", "laranja", "das flores"],               // teto g=4: fica o ponto da rua
 ];
 
 for (const [end, bairro, cep, status, viaKey] of CASOS) {
@@ -116,10 +116,36 @@ test("tipo da consulta separa 'Rua 1' de 'Avenida 1' na mesma chave", () => {
 const trecho = (n, passo, cep = "", lat0 = -16.7) =>
   Array.from({ length: n }, (_, i) => ({ ...ponto("rua", null, lat0 - i * passo, -49.3), c: cep }));
 
-test("sem número em rua curta: amarelo com raio pequeno", () => {
-  const r = cidade({ curta: trecho(10, 0.0002) })("Rua Curta");
+test("sem número em rua curta: amarelo só quando o bairro confere e a rua não se repete em outro", () => {
+  const g = cidade({ curta: trecho(10, 0.0002), dupla: [...trecho(10, 0.0002), ponto("rua", null, -16.7, -49.3, "vila nova")] });
+  const r = g("Rua Curta", "", "Centro");
   assert.equal(r.status, "amarelo", r.motivo);
-  assert.ok(r.raio != null && r.raio < 200, `raio ${r.raio}`);
+  assert.ok(r.raio >= 250 && r.raio <= G.RAIO_AMARELO_MAX, `raio ${r.raio}`);
+  for (const [end, bairro] of [["Rua Curta", ""], ["Rua Curta", "Jardim Europa"], ["Rua Dupla", "Centro"]]) {
+    const x = g(end, "", bairro);
+    assert.equal(x.status, "laranja", `${end} [${bairro}] ${x.motivo}`);
+    assert.ok(x.raio > r.raio);
+    assert.deepEqual(x.coord, r.coord);
+  }
+});
+
+test("raio conforme o que confere: bairro que desmente a rua aumenta, o ponto não muda", () => {
+  const vizinhos = ["100", "110", "130", "140"].map((n) => ponto("rua", n, -16.70 - +n / 1e5, -49.30));
+  const g = cidade({ w: vizinhos });
+  const [ok, nada, contra] = ["Centro", "", "Jardim Europa"].map((b) => g("Rua W, 120", "", b));
+  assert.deepEqual([ok, nada, contra].map((r) => r.metodo), ["interpolacao", "interpolacao", "interpolacao"]);
+  assert.deepEqual([ok, nada, contra].map((r) => r.status), ["amarelo", "amarelo", "laranja"]);
+  assert.ok(ok.raio < nada.raio && nada.raio < contra.raio, [ok, nada, contra].map((r) => r.raio).join());
+  assert.deepEqual(contra.coord, ok.coord);
+});
+
+test("número confere, mas bairro não e a rua se repete em 4 bairros: verde vira amarelo", () => {
+  const g = cidade({ "3": ["centro", "vila a", "vila b", "vila c"].map((b, i) => ponto("rua", String(10 + i), -16.7 - i / 10, -49.3, b)) });
+  assert.equal(g("Rua 3, 10", "", "Centro").status, "verde");
+  assert.equal(g("Rua 3, 10").status, "verde"); // nada informado: não há o que desmentir
+  const r = g("Rua 3, 10", "", "Setor Pedro Ludovico");
+  assert.equal(r.status, "amarelo", r.motivo);
+  assert.ok(r.raio >= 100);
 });
 
 test("sem número em via extensa: laranja com o raio no motivo", () => {
@@ -136,12 +162,12 @@ test("via com menos de 3 pontos não informa raio e não fica amarela", () => {
   assert.equal(r.metodo, "eixo");
 });
 
-test("mesmo número em dois pontos a mais de 1 km: laranja, raio é a distância entre eles", () => {
+test("mesmo número em dois pontos a mais de 1 km: laranja, com raio maior", () => {
   const g = cidade({ "8": [ponto("rua", "8", -16.70, -49.30), ponto("rua", "8", -16.71, -49.30)] });
   const r = g("Rua 8, 8");
   assert.equal(r.status, "laranja", r.motivo);
   assert.equal(r.metodo, "numero");
-  assert.ok(r.raio > 1000 && r.raio < 1200, `raio ${r.raio}`);
+  assert.ok(r.raio > G.RAIO_AMARELO_MAX, `raio ${r.raio}`);
 });
 
 test("número repetido a poucas centenas de metros: verde vira amarelo", () => {
@@ -155,7 +181,9 @@ test("resultado traz confianca da tabela de calibração", () => {
   const r = cidade({ "1": [ponto("rua", "10", -16.70, -49.30)] })("Rua 1, 10");
   assert.ok(r.confianca.ate100m > 0.9, JSON.stringify(r.confianca));
   assert.ok(r.confianca.acima1km < 0.05);
+  assert.equal(r.confianca.fonte, "independente");
   assert.equal(G.confiancaDe("cor_inexistente", 0), null);
+  assert.equal(G.confiancaDe("verde", 35, "quadra_lote").fonte, "cnefe");
 });
 
 test("metodo do resultado: falha e cep", () => {
@@ -170,10 +198,10 @@ test("CEP informado restringe o eixo da rua ao trecho dele", () => {
   assert.ok(g("Rua Dupla", "74000001").coord.lat > -16.71);
 });
 
-test("verde devolve raio 0", () => {
+test("verde nunca devolve raio 0: a porta do CNEFE não é o ponto exato do lugar", () => {
   const r = cidade({ "1": [ponto("rua", "10", -16.70, -49.30)] })("Rua 1, 10");
   assert.equal(r.status, "verde");
-  assert.equal(r.raio, 0);
+  assert.equal(r.raio, G.RAIO_AJUSTE.numero[0]);
 });
 
 // Candeia (PR #5) — DF: a quadra/conjunto/bloco está no nome do logradouro.

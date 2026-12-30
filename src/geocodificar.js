@@ -4,16 +4,15 @@ import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } fr
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { geomedoidComRaio, raioIncerteza, interpolarNumero, posicaoPorVizinhos, _haversine } from "./posicionar.js";
 import { confiancaDe } from "./calibracao.js";
+import { situacao, raioCalibrado } from "./incerteza.js";
 import { chaveGrafia, rotulosDeComplemento } from "./grafia.js";
 
 export const GATE_EXATO = 0.92; // via = "a mesma rua"
 export const GATE_FORTE = 0.85; // rua encontrada → amarelo
 export const GATE_FUZZY = 0.7;  // suspeita fraca → laranja; abaixo → vermelho
 export const LOTE_ADJ   = 2;    // |diff| de lote para "ao lado"
-// Candeia — eixo de rua com raio de incerteza acima disto não é amarelo: no benchmark, raio > 500 m
-// concentra quase todo erro > 1 km (50% deles contra 1% com raio <= 500 m, endereços sem número).
+// Candeia — com raio calibrado (ver incerteza.js) acima disto a resposta não é amarela.
 export const RAIO_AMARELO_MAX = 500;
-export const FATOR_RAIO_EIXO = 1.15;
 // Candeia — via achada por semelhança usa o ponto do número de porta, se ele existir nela: com nota
 // >= GATE_FORTE sempre; entre GATE_FUZZY e GATE_FORTE só se bairro ou CEP também conferem.
 // Candeia — verde exige que o número (ou quadra+lote) não se repita longe na mesma via.
@@ -212,7 +211,7 @@ export function _escolherLiteral(q, ruas, viaKey, viaScore, cepNorm) {
 // resultado, medidas no benchmark (ver src/calibracao.js).
 export function geocodificar(consulta, indiceMunicipios, opts = {}) {
   const r = _geocodificar(consulta, indiceMunicipios, opts);
-  r.confianca = confiancaDe(r.status, r.raio);
+  r.confianca = confiancaDe(r.status, r.raio, r.metodo);
   return r;
 }
 
@@ -403,8 +402,8 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
             viaScore: 0, viaKey: null,
             via: q.via, quadra: q.quadra, lote: q.lote, numero: q.numero, km: q.km,
             ehRodovia: false,
-            coord: coordCep, raio: raioCep, metodo: "cep", bairroMatch: false, cepMatch: true,
-            bairroIndexado: "", candidatosNaRua: porCep.length, _q: q,
+            coord: coordCep, raio: raioCalibrado("cep", raioCep), metodo: "cep", bairroMatch: false, cepMatch: true,
+            bairroIndexado: "", candidatosNaRua: porCep.length, _q: q, _incerteza: { situacao: "cep", bruto: raioCep },
           };
         }
       }
@@ -670,10 +669,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
       if (usaKm && coord) raio = raioIncerteza(coord, pool);
     }
     if (!coord) { coord = { lat: m.c.la ?? m.c.lat, lon: m.c.lo ?? m.c.lon }; raio = null; }
-    if (status === "amarelo" && raio != null && raio > RAIO_AMARELO_MAX) {
-      status = "laranja";
-      motivo += ` [trecho extenso: raio de incerteza ~${raio} m]`;
-    } else if (status === "amarelo" && raio == null) {
+    if (status === "amarelo" && raio == null) {
       // Candeia — menos de 3 pontos no trecho: a extensão da via é desconhecida (30% acima de 1 km
       // no benchmark, contra 2% a 4% do amarelo com raio conhecido).
       status = "laranja";
@@ -721,11 +717,24 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     }
   }
 
-  // Candeia — o raio do ponto da rua (quantil RAIO_QUANTIL das distâncias do trecho) cobria só ~75%
-  // dos erros. Ajustado na amostra do benchmark (alvo: 85% no eixo) e validado numa amostra de
-  // municípios não usados: cobertura da consulta limpa 89,7 → 93,5%. Aplicado depois da cor, que
-  // continua decidida pelo raio do trecho.
-  if ((metodo === "eixo" || metodo === "quadra") && raio != null) raio = Math.round(raio * FATOR_RAIO_EIXO);
+  // Candeia — `raio` até aqui é só a dispersão dos pontos do índice; vira o raio medido contra
+  // coordenadas de fora do CNEFE, conforme o que confere na consulta. A cor acompanha o raio.
+  const bruto = raio;
+  const sit = situacao({
+    metodo, bruto, exata,
+    bairro: bairroNorm ? bairroMatchFinal : null,
+    cep: cepNorm ? m.cMatch : null,
+    bairros: new Set(candidatos.map((c) => c.b).filter(Boolean)).size,
+  });
+  raio = raioCalibrado(sit, bruto);
+  if (status === "verde" && sit === "numero_homonimo") {
+    status = "amarelo";
+    motivo += " [bairro e CEP não conferem, e o nome da rua se repete em vários bairros]";
+  }
+  if (status === "amarelo" && raio > RAIO_AMARELO_MAX) {
+    status = "laranja";
+    motivo += ` [raio de incerteza ~${raio} m]`;
+  }
 
   return {
     status, motivo, viaScore, viaKey,
@@ -733,6 +742,6 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     ehRodovia,
     coord, raio, metodo: cruzamentoUsado ? "cruzamento" : metodo, bairroMatch: bairroMatchFinal, cepMatch: m.cMatch,
     bairroIndexado: bairroIndexadoFinal,
-    candidatosNaRua: candidatosNaRuaFinal, _q: q,
+    candidatosNaRua: candidatosNaRuaFinal, _q: q, _incerteza: { situacao: sit, bruto },
   };
 }

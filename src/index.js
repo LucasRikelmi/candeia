@@ -19,6 +19,7 @@ export {
   geocodificar, GATE_EXATO, GATE_FORTE, GATE_FUZZY, LOTE_ADJ, G_COLOR_CAP, RAIO_AMARELO_MAX, RAIO_VERDE_MAX, RAIO_VERDE_LARANJA,
 } from "./geocodificar.js";
 export { confiancaDe, faixaRaio, FAIXAS_RAIO } from "./calibracao.js";
-export { CALIBRACAO, CALIBRACAO_VALIDACAO } from "./calibracao_tabela.js";
+export { CALIBRACAO, CALIBRACAO_CNEFE } from "./calibracao_tabela.js";
+export { RAIO_COBERTURA, RAIO_AJUSTE } from "./incerteza.js";
 export { criarGeocodificador, MAX_FATIAS_CEP } from "./loader.js";
 export { separarLinha, geocodificarLinha, prepararMunicipios, LINHA_MAX, MAX_HOMONIMOS } from "./linha.js";
