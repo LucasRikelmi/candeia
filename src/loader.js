@@ -7,7 +7,7 @@
 // índice de vias (chaves + fatia de cada via), resolve a via com o mesmo algoritmo do motor e baixa
 // só as fatias das vias candidatas (e do CEP informado, se couber). Funciona no navegador e no
 // Node >= 22 (fetch, DecompressionStream e crypto.subtle globais).
-import { geocodificar, _resolverVia } from "./geocodificar.js";
+import { geocodificar, _resolverVia, _viaCanonica, registrarContagem } from "./geocodificar.js";
 import { extrairEntidades } from "./extrair.js";
 import { construirBlockingIndex, construirIndiceCep, construirIndiceCepBairro } from "./indices.js";
 import { centroide } from "./posicionar.js";
@@ -81,6 +81,7 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
       const ruas = Object.create(null);
       const viasDaFatia = [];
       for (const k in indice.vias) { ruas[k] = NAO_CARREGADA; (viasDaFatia[indice.vias[k][0]] ??= []).push(k); }
+      registrarContagem(ruas, (k) => indice.vias[k][1]);
       const cepBairro = {};
       for (const c in indice.ceps) if (indice.ceps[c][0]) cepBairro[c] = indice.ceps[c][0];
       return {
@@ -122,8 +123,11 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
       const { viaKey } = est.ruas[v] ? { viaKey: v } : _resolverVia(v, est.ruas, est.cod, optsResolver);
       if (viaKey && est.indice.vias[viaKey]) fatias.add(est.indice.vias[viaKey][0]);
     }
-    // Leitura literal: só vale como chave exata, e o motor precisa dos pontos para conferir o tipo.
-    for (const l of q.literais) if (est.indice.vias[l.via]) fatias.add(est.indice.vias[l.via][0]);
+    // Leitura literal: vale como chave exata ou canônica, e o motor precisa dos pontos para conferir o tipo.
+    for (const l of q.literais) {
+      const k = est.indice.vias[l.via] ? l.via : _viaCanonica(est.ruas, l.via);
+      if (k) fatias.add(est.indice.vias[k][0]);
+    }
     await carregarFatias(est, fatias);
 
     // O motor só usa pontos do CEP fora da via escolhida em dois casos: via não encontrada (#17) e

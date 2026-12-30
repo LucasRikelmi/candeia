@@ -1,5 +1,6 @@
 // Portado do geo_core.js V2.2 do NEXO; mudanças do Candeia marcadas com "Candeia".
 import { normalizeBase, normNum, ABREV, normalizarPrefixoRodovia, TIPOS_VIA, ehCodigoRodovia, RUIDO_COMPLEMENTO, RE_COMPL_GLUED, _RE_COM_CRUZAMENTO, extensoParaNumeral } from "./normalizar.js";
+import { separarComplemento, removerComplemento } from "./grafia.js";
 
 // ----------------------------------------------------------------------
 // 2) EXTRAÇÃO DE ENTIDADES — LADO RUNTIME (endereço digitado, "sujo")
@@ -85,7 +86,7 @@ export function extrairEntidades(enderecoCru) {
   // 2) Base = parte pré-vírgula (ou string inteira se não houver vírgula)
   let base = normalizeBase(idxVirg >= 0 ? cru.slice(0, idxVirg) : cru);
   for (const [re, rep] of ABREV) base = base.replace(re, rep);
-  base = normalizarPrefixoRodovia(base);
+  base = separarComplemento(normalizarPrefixoRodovia(base));
   // #16 — Guarda o bloco do cruzamento (ao invés de só descartar) para servir
   // de via alternativa em geocodificar() quando a via principal não bate em
   // nada no índice — ver extração de viaCruzamento mais abaixo. "c/" não
@@ -129,7 +130,7 @@ export function extrairEntidades(enderecoCru) {
   // 3) Quadra e lote — de qualquer ponto da string
   let full = normalizeBase(cru);
   for (const [re, rep] of ABREV) full = full.replace(re, rep);
-  full = normalizarPrefixoRodovia(full);
+  full = separarComplemento(normalizarPrefixoRodovia(full));
 
   let quadra = null;
   full.replace(_RE_QUADRA_EXT, (_, n) => { if (quadra == null) quadra = normNum(n); });
@@ -175,7 +176,7 @@ export function extrairEntidades(enderecoCru) {
 
   // Candeia — "esquina" logo depois do tipo é localidade ("Estrada Esquina Borges"), não ruído.
   const nomeComEsquina = tipo != null && tokens[0] === "esquina";
-  const via0 = tokens
+  const via0 = removerComplemento(tokens)
     .filter((tok) => (nomeComEsquina && tok === "esquina") || (!RUIDO_COMPLEMENTO.has(tok) && !RE_COMPL_GLUED.test(tok)))
     .join(" ")
     .trim();
@@ -187,7 +188,7 @@ export function extrairEntidades(enderecoCru) {
   let viaCruzamento = null;
   if (blocoCruzamento) {
     const alt = _extrairViaDeBloco(blocoCruzamento);
-    const viaCruzamento0 = alt.tokens
+    const viaCruzamento0 = removerComplemento(alt.tokens)
       .filter((tok) => !RUIDO_COMPLEMENTO.has(tok) && !RE_COMPL_GLUED.test(tok))
       .join(" ")
       .trim();

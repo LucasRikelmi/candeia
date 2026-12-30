@@ -4,6 +4,7 @@ import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } fr
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { geomedoidComRaio, raioIncerteza, interpolarNumero, _haversine } from "./posicionar.js";
 import { confiancaDe } from "./calibracao.js";
+import { chaveGrafia } from "./grafia.js";
 
 export const GATE_EXATO = 0.92; // via = "a mesma rua"
 export const GATE_FORTE = 0.85; // rua encontrada → amarelo
@@ -52,15 +53,22 @@ export function _canonVia(via) {
     .replace(/\b([a-z]{1,2})[ -](\d+)\b/g, "$1$2")
     .replace(/\b(\d+)[ -]([a-z])\b/g, "$1$2");
 }
+// Quantos pontos cada via tem, para o índice fatiado: lá a via ainda não baixada é uma lista vazia, e
+// desempatar por `length` escolheria outra via que não a escolhida com o dicionário inteiro.
+const _contagens = new WeakMap(); // ruas → (chave → nº de entradas)
+export function registrarContagem(ruas, contar) { _contagens.set(ruas, contar); }
+function _contador(ruas) { return _contagens.get(ruas) || ((k) => ruas[k].length); }
+
 const _mapasCanon = new WeakMap(); // ruas → Map(canônica → chave com mais entradas)
 export function _viaCanonica(ruas, via) {
   if (!via) return null;
   let mapa = _mapasCanon.get(ruas);
   if (!mapa) {
     mapa = new Map();
+    const n = _contador(ruas);
     for (const k in ruas) {
       const c = _canonVia(k), a = mapa.get(c);
-      if (!a || ruas[k].length > ruas[a].length) mapa.set(c, k);
+      if (!a || n(k) > n(a)) mapa.set(c, k);
     }
     _mapasCanon.set(ruas, mapa);
   }
@@ -74,6 +82,26 @@ export function _viaCanonica(ruas, via) {
   return alt ? mapa.get(_canonVia(alt)) || null : null;
 }
 
+// Candeia — mesma via escrita com outra grafia (ver grafia.js). Nota abaixo de 1 de propósito: conta
+// como via exata para a cor, mas perde para uma leitura literal que exista no índice.
+export const SCORE_GRAFIA = 0.98;
+const _mapasGrafia = new WeakMap(); // ruas → Map(chave de grafia → chave com mais entradas)
+export function _viaPorGrafia(ruas, via) {
+  let mapa = _mapasGrafia.get(ruas);
+  if (!mapa) {
+    mapa = new Map();
+    const n = _contador(ruas);
+    for (const k in ruas) {
+      const c = _canonVia(chaveGrafia(k)), a = mapa.get(c);
+      if (!a || n(k) > n(a)) mapa.set(c, k);
+    }
+    _mapasGrafia.set(ruas, mapa);
+  }
+  const hit = mapa.get(_canonVia(chaveGrafia(via)));
+  if (hit && !ruas[hit]) { _mapasGrafia.delete(ruas); return _viaPorGrafia(ruas, via); } // índice mudou
+  return hit || null;
+}
+
 export const _RE_SN_FINAL = /(?:^|[\s,])(?:s\s*\/\s*n[º°o]?|sn|sem\s+n[uú]mero)\s*$/i;
 
 export function _resolverVia(viaAlvo, ruas, codMunicipio, opts) {
@@ -81,6 +109,8 @@ export function _resolverVia(viaAlvo, ruas, codMunicipio, opts) {
   if (ruas[viaAlvo]) return { viaKey: viaAlvo, viaScore: 1 };
   const canonica = _viaCanonica(ruas, viaAlvo);
   if (canonica) return { viaKey: canonica, viaScore: 1 };
+  const porGrafia = _viaPorGrafia(ruas, viaAlvo);
+  if (porGrafia) return { viaKey: porGrafia, viaScore: SCORE_GRAFIA };
 
   const cache = opts.cache || null;
   const ck    = String(codMunicipio) + "|" + viaAlvo;
