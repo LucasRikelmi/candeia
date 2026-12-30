@@ -106,3 +106,34 @@ test("município fora do manifesto e sem município são erros claros", async ()
   await assert.rejects(g.geocodificar("Rua 1", { municipio: "1234567" }), /manifesto/);
   await assert.rejects(g.geocodificar("Rua 1", {}), /municipio/);
 });
+
+// Município fatiado com a mesma via gravada em mais de uma grafia, em fatias diferentes.
+function servidorDeGrafias() {
+  const pts = (tp, x0, qtd) => Array.from({ length: qtd }, (_, i) => ({ tp, n: String(10 + i * 10), q: null, l: null,
+    b: "centro", c: "70000000", la: -10, lo: -50 + (x0 + i * 20) / 109600, g: 1, k: 1 }));
+  const dic = { "c 2": pts("rua", 0, 3), "c-2": pts("rua", 9000, 9), "ruy barbosa": pts("rua", 20000, 3),
+    "ruy barboza": pts("rua", 30000, 3), "xv de novembro": pts("rua", 40000, 3), "quinze d novembro": pts("rua", 50000, 3),
+    "thiago reis": pts("rua", 60000, 3), "tiago reys": pts("rua", 70000, 9), "vila c 7": pts("rua", 80000, 3) };
+  const arq = new Map(), vias = {};
+  Object.keys(dic).forEach((k, f) => {
+    vias[k] = [f, dic[k].length];
+    arq.set(`GO/1/f${String(f).padStart(3, "0")}.json.gz`, { [k]: dic[k] });
+  });
+  arq.set("GO/1/index.json.gz", { v: 1, cod: "1", entradas: 39, fatias: 9, centroide: [-10, -50], vias, ceps: {} });
+  arq.set("manifesto.json", { municipios: { 1: { uf: "GO", tipo: "fatiado", arquivos: [] } } });
+  const fetch = async (url) => new Response(JSON.stringify(arq.get(url.replace("https://dados.teste/", ""))));
+  return { dic: { 1: dic }, fetch };
+}
+test("fatiado: grafia equivalente escolhe a mesma via que o dicionário inteiro", async () => {
+  const { dic, fetch } = servidorDeGrafias();
+  const geoL = G.criarGeocodificador({ base: "https://dados.teste/", fetch });
+  const opts = { blocking: G.construirBlockingIndex(dic), cache: new Map() };
+  for (const [end, via] of [["Rua C2, 20", "c-2"], ["Rua Rui Barbosa, 20", "ruy barbosa"], ["Rua 15 de Novembro, 20", "xv de novembro"],
+    ["Rua Tiago Reis, 20", "tiago reys"], ["Vila C7, 20", "vila c 7"]]) {
+    const inteiro = G.geocodificar({ codMunicipio: "1", enderecoCru: end }, dic, opts);
+    const fatiado = await geoL.geocodificar(end, { municipio: "1" });
+    assert.equal(inteiro.viaKey, via, end);
+    assert.equal(fatiado.viaKey, via, end);
+    assert.deepEqual(fatiado.coord, inteiro.coord, end);
+  }
+});

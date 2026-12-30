@@ -14,6 +14,7 @@ Documento vivo. Registra o estado do código, o diagnóstico que motivou cada de
 | `normalizar.js` | extenso→numeral, `normalizeBase`, tipos de via, abreviações, rodovias |
 | `extrair.js` | parser do endereço digitado (via, número, quadra, lote, km, cruzamento) |
 | `cnefe.js` | linha do CNEFE → entrada de índice (quadra/lote do complemento, NV_GEO_COORD) |
+| `grafia.js` | grafias equivalentes do nome da via e corte de complemento grudado |
 | `similaridade.js` | Jaro-Winkler, Jaccard, guarda de número terminal, similaridade de bairro |
 | `indices.js` | blocking por token, CEP, CEP→bairro, nome→código de município |
 | `posicionar.js` | haversine, centróide, geomedoid |
@@ -286,6 +287,17 @@ Ajustes feitos na amostra do benchmark (132 municípios) e validados numa amostr
 **Motor híbrido.** As rodadas 11 e 12 juntas formam o que o README chama de motor híbrido: a busca da via tenta a chave exata, depois a chave canônica, depois a grafia candidata (romano ↔ número) aceita só se existir no índice, mais o "S/N" escrito e o raio maior do ponto da rua. Uma versão de teste com mais grafias candidatas (separar letra e número sem limite de letras, "cond12" → "cond 12") não ganhou nada nas duas amostras e ficou de fora.
 
 **Comparação com o geocodebr na amostra nova** (até 100 m, geocodebr / Candeia normal = v1.1.1 / Candeia híbrido): limpa 66,9 / 74,3 / 74,3; "S/N" escrito 29,1 / 39,8 / 43,0; letra+número com espaço trocado 24,6 / 51,5 / 60,8 e com hífen 38,0 / 18,7 / 60,2 (n = 171); romano em algarismo 48,1 / 13,0 / 66,7 (n = 54); erro dentro da margem declarada 92,7 / 89,7 / 93,5. Tabela completa, com intervalos e limites, no README. O script que sorteia a amostra nova ainda não está no repositório.
+
+### Grafia equivalente e complemento grudado (2026-12-30)
+
+`grafia.js` leva o nome da via a uma chave única, calculada dos dois lados e comparada por igualdade: grafia antiga (y/i, ph/f, th/t, w/v), romano, ordinal, extenso e algarismo, e título abreviado. Só entra quando a chave exata e a canônica não existem no município, com nota 0,98 (conta como via exata para a cor, mas perde para uma leitura literal que exista no índice). O índice não muda.
+
+- "I", "V" e "X" sozinhos só valem como número em data ou depois de nome de regente: "Projetada V" pode ser a letra.
+- Sala, apto, bloco, quadra, lote, loja e casa seguidos de identificador saem do nome da via. Em "SQS 308 BLOCO C" (DF) o bloco fica, porque faz parte do nome.
+- **Limite:** grafia equivalente não garante a mesma rua. Em 150 municípios do CNEFE com arquivo único, cerca de um terço dos pares de vias que as regras igualam tem os trechos a mais de 1 km um do outro (homônimas em outra localidade, sobretudo nomes que são só um número).
+- O benchmark do CI fica igual, como esperado: as consultas dele usam a grafia do próprio CNEFE.
+
+No município fatiado, o desempate entre grafias da mesma via agora usa a contagem do índice de vias. Antes usava o tamanho da lista em memória, que é zero para fatia ainda não baixada, e podia escolher outra via.
 
 ### Comparação com o geocodebr na amostra de ajuste
 
