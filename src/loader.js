@@ -147,7 +147,7 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
       });
     };
     const r = rodar();
-    const usariaCep = r.metodo === "falha" || (r.metodo === "eixo" && bairro && !r.bairroMatch);
+    const usariaCep = r.metodo === "falha" || ((r.metodo === "eixo" || r.metodo === "interpolacao") && bairro && !r.bairroMatch);
     if (!cepCabe || !usariaCep || infoCep[2].every((f) => est.fatiasCarregadas.has(f))) return r;
     await carregarFatias(est, infoCep[2]);
     return rodar();

@@ -2,7 +2,7 @@
 import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, ler, UF_POR_PREFIXO } from "./normalizar.js";
 import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } from "./extrair.js";
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
-import { geomedoidComRaio, raioIncerteza, interpolarNumero, _haversine } from "./posicionar.js";
+import { geomedoidComRaio, raioIncerteza, interpolarNumero, posicaoPorVizinhos, _haversine } from "./posicionar.js";
 import { confiancaDe } from "./calibracao.js";
 import { chaveGrafia, rotulosDeComplemento } from "./grafia.js";
 
@@ -17,6 +17,12 @@ export const FATOR_RAIO_EIXO = 1.15;
 // Candeia — via achada por semelhança usa o ponto do número de porta, se ele existir nela: com nota
 // >= GATE_FORTE sempre; entre GATE_FUZZY e GATE_FORTE só se bairro ou CEP também conferem.
 // Candeia — verde exige que o número (ou quadra+lote) não se repita longe na mesma via.
+// Candeia — via cujo nome é uma quadra, conjunto ou área rural ("qnn 10 conjunto e", "chacara cascalheira",
+// "gleba 2"): ali o número é lote ou chácara, não distância. Os vizinhos em numeração não dizem a posição.
+const _RE_SEM_METRICA = /\b(?:quadra|qd|conjunto|cj|bloco|chacaras?|nucleo|gleba|incra)\b/;
+// Candeia — vizinhos em numeração espalhados além disto se contradizem (núcleo rural, chácaras, ruas
+// homônimas): a posição estimada por eles é descartada e vale o eixo da rua.
+export const RAIO_VIZINHOS_MAX = 1000;
 export const RAIO_VERDE_MAX = 100;
 export const RAIO_VERDE_LARANJA = 1000;
 
@@ -556,6 +562,16 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
   // --- Coordenada ---
   // Candeia — metodo diz de onde veio a coordenada (estável para quem consome; o motivo é texto livre).
   let coord, raio, metodo;
+  let semAncora = false; // número estimado sem bairro nem CEP que confira na via
+  const _bairroOk = new Map();
+  const confere = (c) => {
+    let b = false;
+    if (bairroNorm && c.b) {
+      b = _bairroOk.get(c.b);
+      if (b === undefined) _bairroOk.set(c.b, b = bairroSimilarity(c.b, bairroNorm) >= 0.85);
+    }
+    return { bairro: b, cep: !!(cepNorm && c.c && cepNorm === c.c) };
+  };
   if (status === "verde" || status === "azul") {
     // Coordenada direta do melhor candidato
     coord = { lat: m.c.la ?? m.c.lat, lon: m.c.lo ?? m.c.lon };
@@ -569,8 +585,13 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
         : m.qMatch ? c.q != null && c.l != null && c.q === q.quadra && c.l === q.lote
         : c.l != null && c.l === q.lote));
       raio = 0;
-      for (const c of iguais) raio = Math.max(raio, _haversine(coord.lat, coord.lon, c.la ?? c.lat, c.lo ?? c.lon));
-      raio = Math.round(raio);
+      const maisLonge = () => Math.round(iguais.reduce((r, c) => Math.max(r, _haversine(coord.lat, coord.lon, c.la ?? c.lat, c.lo ?? c.lon)), 0));
+      raio = maisLonge();
+      // Candeia — número repetido longe na mesma via: fica a ocorrência cercada pelos números vizinhos.
+      if (m.nMatch && raio > RAIO_VERDE_MAX && !ehRodovia) {
+        const viz = posicaoPorVizinhos(candidatos, q.numero, confere, true);
+        if (viz) { coord = viz.coord; raio = maisLonge(); }
+      }
       // Medido no benchmark: verde com raio 0 erra > 1 km em 0,6%; com raio entre 100 m e 1 km
       // só 38% a 62% ficam a <= 100 m; acima de 1 km, 25% erram > 1 km (pior que o amarelo).
       if (raio > RAIO_VERDE_LARANJA) {
@@ -618,6 +639,14 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     // Só com a via casada exata: em via achada por semelhança (digitação, nome parecido) a
     // interpolação dava um ponto preciso na rua errada (71% acima de 1 km no benchmark).
     if (q.numero != null && !ehRodovia && !m.nMatch && exata && !cruzamentoUsado) {
+      const metrica = !_RE_SEM_METRICA.test(viaKey) && !(m.c.tp && _RE_SEM_METRICA.test(m.c.tp));
+      const viz = metrica ? posicaoPorVizinhos(candidatos, q.numero, confere) : null;
+      if (viz && viz.raio <= RAIO_VIZINHOS_MAX) {
+        interp = viz;
+        semAncora = !viz.ancorado;
+      }
+    }
+    if (q.numero != null && !ehRodovia && !m.nMatch && exata && !cruzamentoUsado && !interp) {
       let poolInterp = pool;
       if (bairroNorm) {
         const fb = pool.filter((c) => c.b && bairroSimilarity(c.b, bairroNorm) >= 0.85);
@@ -630,7 +659,9 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     } else if (interp) {
       ({ coord, raio } = interp);
       metodo = "interpolacao";
-      motivo = `Número interpolado entre ${interp.vizinhos[0]} e ${interp.vizinhos[1]}`;
+      motivo = interp.ponto
+        ? `Número não está no índice; posição estimada pelos vizinhos (perto do ${interp.ponto.n})`
+        : `Número interpolado entre ${interp.vizinhos[0]} e ${interp.vizinhos[1]}`;
     } else {
       // Candeia — o km só aproxima o ponto do trecho; nunca confirma porta: o número gravado no CNEFE
       // em rodovia ora é km, ora é porta, e não dá para saber qual. Por isso o raio é o da via toda.
@@ -667,7 +698,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
   let bairroIndexadoFinal = m.c?.b || "";
   let candidatosNaRuaFinal = candidatos.length;
   // Candeia: só no eixo da rua; verde rebaixado por número repetido mantém o ponto do número.
-  if ((status === "amarelo" || status === "laranja") && metodo === "eixo" && !m.bMatch &&
+  if ((status === "amarelo" || status === "laranja") && (metodo === "eixo" || semAncora) && !m.bMatch &&
       cepNorm && bairroNorm && opts.cepIndex && opts.cepBairroIndex && opts.totalPontosPorMunicipio) {
     const pontosCep = ((opts.cepIndex[String(codMunicipio)] || {})[cepNorm]) || [];
     const totalMun  = opts.totalPontosPorMunicipio[String(codMunicipio)] || 0;

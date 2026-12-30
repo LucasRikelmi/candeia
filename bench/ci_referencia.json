@@ -3,24 +3,24 @@
  "grupos": {
   "A complemento_no_nome": {
    "n": 200,
-   "ate_100m": 66,
-   "acima_1km": 11.5,
+   "ate_100m": 66.5,
+   "acima_1km": 11,
    "mediana_m": 41,
-   "erro_dentro_do_raio": 69.8
+   "erro_dentro_do_raio": 70.5
   },
   "A digitacao": {
    "n": 1206,
-   "ate_100m": 81.3,
-   "acima_1km": 7,
+   "ate_100m": 80.9,
+   "acima_1km": 7.1,
    "mediana_m": 0,
-   "erro_dentro_do_raio": 95.6
+   "erro_dentro_do_raio": 95.3
   },
   "A limpa": {
    "n": 1320,
-   "ate_100m": 82.8,
-   "acima_1km": 6.1,
+   "ate_100m": 82.5,
+   "acima_1km": 6.2,
    "mediana_m": 0,
-   "erro_dentro_do_raio": 96.2
+   "erro_dentro_do_raio": 95.9
   },
   "A numero_omitido": {
    "n": 908,
@@ -31,24 +31,24 @@
   },
   "A sem_bairro_cep": {
    "n": 1320,
-   "ate_100m": 79.3,
-   "acima_1km": 10.8,
+   "ate_100m": 79.1,
+   "acima_1km": 10.9,
    "mediana_m": 0,
-   "erro_dentro_do_raio": 96.3
+   "erro_dentro_do_raio": 95.7
   },
   "A sem_virgula": {
    "n": 908,
-   "ate_100m": 97.2,
-   "acima_1km": 0.6,
+   "ate_100m": 96.9,
+   "acima_1km": 0.7,
    "mediana_m": 0,
-   "erro_dentro_do_raio": 98.7
+   "erro_dentro_do_raio": 98.2
   },
   "B limpa": {
    "n": 1320,
-   "ate_100m": 68.6,
-   "acima_1km": 10.7,
-   "mediana_m": 22,
-   "erro_dentro_do_raio": 80.1
+   "ate_100m": 70.2,
+   "acima_1km": 10.2,
+   "mediana_m": 18,
+   "erro_dentro_do_raio": 85.3
   }
  }
 }

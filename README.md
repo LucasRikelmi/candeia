@@ -85,7 +85,7 @@ Fluxo de uma consulta:
 3. **Download do arquivo do município** (ou do índice de vias e da fatia da via, nos grandes), ou leitura do que já está em memória.
 4. **Busca da via:** chave exata, depois chave canônica e grafias candidatas ([motor híbrido](#motor-híbrido)), depois busca por token do nome, para não comparar com todas as ruas da cidade.
 5. **Pontuação do nome** com Jaro-Winkler e Jaccard por tokens. Bairro e CEP desempatam ruas homônimas.
-6. **Refinamento por número, quadra e lote.** Sem número, o motor tenta interpolar entre vizinhos, depois cai para o eixo da via, o CEP e o centro do município. `metodo` diz até onde chegou e `raio` quanto o ponto pode estar longe.
+6. **Refinamento por número, quadra e lote.** Se o número não está no índice, o motor estima a posição pelos números vizinhos da mesma via (`metodo: "interpolacao"`). Sem número, ou se os vizinhos se contradizem, cai para o eixo da via, o CEP e o centro do município. `metodo` diz até onde chegou e `raio` quanto o ponto pode estar longe.
 
 ## Motor híbrido
 

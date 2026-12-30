@@ -355,13 +355,45 @@ Limites desta comparação:
 - O geocodebr recebeu os campos já separados. Na prática, quem usa o geocodebr precisa separar o endereço antes, e o Candeia recebe o texto livre: aqui o geocodebr teve essa ajuda.
 - Não foram medidos tempo, memória nem tamanho de download.
 
+## Posição do número na rua pelos vizinhos
+
+Na amostra independente (ver [VALIDACAO.md](VALIDACAO.md)), a maior causa de erro acima de 100 m com a rua certa era o número: ausente no índice, ou presente mas repetido ou gravado em outro lugar. Causas em 1.040 postos da ANP com número, antes da mudança:
+
+| Causa | Parcela | Dá para resolver com o índice atual? |
+|---|---|---|
+| Certo até 100 m | 57,9% | |
+| Rua não encontrada, ou a rua escolhida não passa a 150 m da referência | 13,6% | Não por esta regra |
+| Rodovia | 3,1% | Não: o índice não diz se o número gravado é km ou porta |
+| Número ausente no índice (interpolado errado, fora da faixa ou no eixo) | 20,6% | Em parte |
+| Número no índice, mas repetido ou longe da referência | 4,9% | Em parte |
+
+Teto: em 178 dos 265 casos das duas últimas linhas (17,1% dos endereços), os números gravados a até 150 m da referência incluem o pedido ou ficam a até 50 dele. Só esses um método baseado nos vizinhos poderia acertar, então o máximo seria perto de 75%. Nos demais a numeração do CNEFE no local é outra, ou não há número gravado por perto.
+
+O método antigo interpolava entre o vizinho de baixo e o de cima **dentro do CEP e do bairro informados** e só do mesmo lado da rua. Falhava quando o vizinho colado estava gravado no bairro ao lado, quando um número estava no lugar errado e quando o número passava do fim da faixa (caía no meio da rua). `posicaoPorVizinhos` (`src/posicionar.js`) troca isso por votação: cada número próximo vota em volta do próprio ponto, com mais força quanto menor a diferença de número, e fica o ponto com mais votos. Bairro e CEP pesam, e o bairro informado (ou, sem ele na via, o CEP) limita a busca a 800 m dos pontos que conferem. Número repetido longe na mesma via usa a mesma votação para escolher a ocorrência. Se os votos se espalham por mais de 1 km, a estimativa é descartada.
+
+Os parâmetros foram escolhidos em metade da amostra de desenvolvimento e mexer neles muda pouco o resultado. A outra metade (municípios diferentes; em Belo Horizonte, imóveis diferentes) foi medida uma vez, com a regra congelada. Endereços com número, antes → depois:
+
+| Base (metade reservada) | n | Até 100 m | Ganho, IC 95% | Acima de 1 km | Passaram / deixaram de acertar 100 m |
+|---|---|---|---|---|---|
+| ANP | 522 | 56,3 → 60,3% | +1,7 a +6,4 | 13,8 → 12,1% | 29 / 8 |
+| TSE | 293 | 64,5 → 66,9% | −1,2 a +5,8 | 10,2 → 8,9% | 16 / 9 |
+| Belo Horizonte | 481 | 95,2 → 96,0% | −0,4 a +2,3 | 1,9 → 1,9% | 7 / 3 |
+
+Só o ganho da ANP é estatisticamente claro.
+
+Via cujo nome é quadra, conjunto, bloco, chácara, núcleo rural ou gleba fica fora da votação e segue o caminho antigo (interpolação ou eixo): ali o número é lote, não distância. O critério olha só o nome e o tipo da via. Ele entrou depois da medição acima, que não foi repetida; na metade usada para criar a regra, não mudou nenhum endereço.
+
+Em 12 cidades grandes, contra o próprio CNEFE e com o número retirado do índice (5.979 endereços): 85,1 → 86,7% até 100 m, 246 passaram a acertar e 152 deixaram; acima de 1 km, 2,0 → 1,8%, 14 saíram e 5 entraram. O DF, que perdia 0,8 ponto sem essa exclusão, fica em 60,3 → 60,5%. O ganho não é uniforme: Maceió cai de 78,6 para 77,2% até 100 m (29 passaram a acertar, 36 deixaram), e Belém sobe de 1,8 para 2,2% acima de 1 km (2 endereços).
+
+A tabela de `confianca` ainda é a anterior a esta mudança e precisa ser regerada.
+
 ## Loader do índice publicado (PR #7)
 
 `criarGeocodificador({ base, fetch?, verificarHash?, maxMunicipios? })` lê o manifesto uma vez e carrega cada município sob demanda (LRU de 20 municípios).
 
 - Arquivo único: baixa o dicionário inteiro e monta blocking, índice de CEP e de bairro por CEP uma vez.
 - Fatiado: baixa o índice de vias e monta o blocking só com as chaves (as vias não baixadas ficam com lista vazia, que o motor nunca lê). Antes de chamar o motor, resolve as variantes que ele tenta (via, via sem número, via estruturada, cruzamento) com o mesmo `_resolverVia` e baixa só as fatias dessas vias.
-- Pontos de CEP fora da via escolhida só são usados pelo motor quando a via não é encontrada (#17) ou no eixo com bairro que não confere (#22). O loader roda sem eles e, só nesses casos, baixa as fatias do CEP e roda de novo. CEP espalhado em mais de 3 fatias não é baixado (`MAX_FATIAS_CEP`): 83% a 99% dos pontos das capitais medidas têm CEP em até 3 fatias.
+- Pontos de CEP fora da via escolhida só são usados pelo motor quando a via não é encontrada (#17) ou no eixo (ou na estimativa por vizinhos) com bairro que não confere (#22). O loader roda sem eles e, só nesses casos, baixa as fatias do CEP e roda de novo. CEP espalhado em mais de 3 fatias não é baixado (`MAX_FATIAS_CEP`): 83% a 99% dos pontos das capitais medidas têm CEP em até 3 fatias.
 - sha256 conferido com o manifesto quando chegam os bytes do arquivo. Servidor com `Content-Encoding: gzip` faz o fetch descomprimir antes, e aí o hash não é conferido: publicar como `application/gzip` sem `Content-Encoding`.
 
 Paridade com o motor sobre o dicionário inteiro (`bench/paridade_loader.mjs`, fatias de 50 mil entradas, 150 endereços × 3 formas de consulta):
