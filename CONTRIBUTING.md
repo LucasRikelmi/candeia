@@ -50,7 +50,7 @@ O CI roda os dois em todo pull request. O benchmark falha se qualquer grupo perd
 Se a mudança altera o resultado de propósito:
 
 1. Rode o benchmark completo (`bench/rodar.mjs`, recorte gerado por `pipeline/amostrar_benchmark.py`) e compare antes e depois, inclusive o cenário N (rua que não existe no município).
-2. Se mudou a regra de cor ou de raio, regere a calibração: `node bench/calibrar.mjs --resultados <resultados_candeia.json>`.
+2. Se mudou a regra de cor ou de raio, regere a calibração com `bench/calibrar.mjs` (o cabeçalho do arquivo explica). Ela depende da amostra independente, que não é pública: abra o PR sem isso e peça a regeração.
 3. Atualize a referência do CI: `node bench/ci.mjs --atualizar`.
 4. Coloque no PR a tabela de antes e depois por grupo.
 

@@ -277,7 +277,7 @@ No benchmark completo e no do CI, todas as variantes ficaram iguais à rodada 10
 
 Ajustes feitos na amostra do benchmark (132 municípios) e validados numa amostra nova: 104 municípios nunca usados, 4 por UF sorteados por hash com semente fixa (DF fica de fora: só tem Brasília), 150 endereços por município com o mesmo filtro, 14.314 endereços depois de tirar códigos repetidos. O critério foi registrado antes de rodar qualquer motor.
 
-**Raio do ponto da rua.** O raio do eixo (quantil 0,8 das distâncias no trecho) cobria só ~75% dos erros desse método. `FATOR_RAIO_EIXO = 1,15` (alvo: 85% no eixo, ajustado na amostra antiga) é aplicado depois da cor, que continua decidida pelo raio do trecho. Erro dentro do raio, consulta limpa: 91,1 → 94,3% (ajuste) e 89,7 → 93,5% (validação). Nenhum acerto muda. A tabela de confiança foi regerada.
+(Fator substituído depois: ver "Raio e confiança com referência independente".) **Raio do ponto da rua.** O raio do eixo (quantil 0,8 das distâncias no trecho) cobria só ~75% dos erros desse método. `FATOR_RAIO_EIXO = 1,15` (alvo: 85% no eixo, ajustado na amostra antiga) é aplicado depois da cor, que continua decidida pelo raio do trecho. Erro dentro do raio, consulta limpa: 91,1 → 94,3% (ajuste) e 89,7 → 93,5% (validação). Nenhum acerto muda. A tabela de confiança foi regerada.
 
 **Romano ↔ número no fim do nome.** "Rua Central 2" acha "central ii" (e o contrário), só se a grafia alternativa existir no município; "i", "v" e "x" ficam de fora porque podem ser letra. Endereços com romano no fim do nome, escritos em algarismo: 13,0 → 66,7% até 100 m na validação (n = 54) e 23,0 → 69,7% no ajuste (n = 66).
 
@@ -385,7 +385,45 @@ Via cujo nome é quadra, conjunto, bloco, chácara, núcleo rural ou gleba fica 
 
 Em 12 cidades grandes, contra o próprio CNEFE e com o número retirado do índice (5.979 endereços): 85,1 → 86,7% até 100 m, 246 passaram a acertar e 152 deixaram; acima de 1 km, 2,0 → 1,8%, 14 saíram e 5 entraram. O DF, que perdia 0,8 ponto sem essa exclusão, fica em 60,3 → 60,5%. O ganho não é uniforme: Maceió cai de 78,6 para 77,2% até 100 m (29 passaram a acertar, 36 deixaram), e Belém sobe de 1,8 para 2,2% acima de 1 km (2 endereços).
 
-A tabela de `confianca` ainda é a anterior a esta mudança e precisa ser regerada.
+## Raio e confiança com referência independente
+
+O `raio` era a dispersão dos pontos do índice em volta da resposta, e a `confianca`, a fração medida contra o próprio CNEFE. As duas falhavam fora dele: na ANP e no TSE o `raio` cobria 44% e 47% dos erros, e o amarelo prometia perto de 70% até 100 m e entregava 44%.
+
+**Desenho.** A metade A da amostra de desenvolvimento ajusta e a B mede, com a mesma divisão usada na posição do número (`metade` em `bench/independente.mjs`). As regras foram gravadas em commit antes de rodar a B. Limite: a B já tinha medido uma vez a regra dos vizinhos. Nenhum parâmetro saiu dela, mas ela não é inédita, e a próxima mudança medida ali vale menos. O holdout cifrado não foi tocado.
+
+**Raio.** `raio = a + b × dispersão`, com `a` e `b` por situação (`src/incerteza.js`), por regressão do quantil 80% em escala log. ANP, TSE e Belo Horizonte têm o mesmo peso. A situação vem do método e de três perguntas que a dispersão não responde:
+
+- O bairro (ou o CEP) informado confere? Na metade A, posição estimada pelos vizinhos erra mais de 1 km em 3% quando algum confere, 8% quando nada foi informado e 26% quando os informados desmentem.
+- O nome da rua existe em mais de um bairro? No ponto da rua com bairro conferindo, 8% acima de 1 km com nome único e 26% com nome repetido.
+- O nome casou inteiro ou só por semelhança?
+
+Dispersão pequena no ponto da rua não é sinal de precisão: com `raio` antigo de até 50 m, perto de 40% erravam mais de 1 km. Costuma ser uma rua curta de mesmo nome em outro lugar. Daí o `a` alto nessas situações.
+
+**Cor.** O corte do amarelo continua em 500 m, agora sobre o raio calibrado. Verde vira amarelo quando nem bairro nem CEP informados conferem e o nome existe em 4 bairros ou mais (na metade A, 85% até 100 m e 6% acima de 1 km; os outros verdes, 97% e menos de 1%).
+
+**Resultado na metade B** (consulta completa; intervalo de 95% por reamostragem de municípios, ou de imóveis em Belo Horizonte):
+
+| Base | Cobertura antes | Cobertura depois | Raio mediano | `confianca` prevê até 100 m, antes → depois | Observado |
+|---|---|---|---|---|---|
+| ANP | 43,6% [39,9; 47,4] | 78,3% [74,9; 81,6] | 98 → 297 m | 63,9 → 49,6% | 44,3% |
+| TSE | 46,8% [42,9; 50,9] | 79,4% [75,8; 82,8] | 159 → 725 m | 58,5 → 40,5% | 40,2% |
+| Belo Horizonte | 35,0% [30,8; 39,6] | 94,4% [92,3; 96,2] | 4 → 36 m | 93,9 → 88,4% | 95,7% |
+
+Sem bairro nem CEP, a cobertura fica em 78,6%, 79,0% e 93,1%. Só com número de porta, 75,7% na ANP e 74,1% no TSE, um pouco abaixo do alvo.
+
+**Porta contra prédio.** Dos erros fora do raio antigo na metade B, estavam a até 50 m: 38% na ANP, 31% no TSE e 92% em Belo Horizonte. Mais de 100 m: 54%, 58% e 4%. O verde, em que o número é o certo em quase todos os casos, dá a escala da diferença entre as fontes: 80% ficam a até 37, 47 e 15 m. É uma estimativa: não separa o deslocamento da referência de um número gravado algumas portas ao lado.
+
+**O que piora.**
+
+- Contra o CNEFE (132 municípios), as respostas amarelas caem de 28.036 para 14.633, e as laranjas sobem de 22.739 para 36.143. O amarelo que virou laranja é quase todo ponto da rua. Contra o CNEFE esses pontos eram melhores (amarelo antigo: 62% até 100 m, 1% acima de 1 km) do que contra ANP e TSE. Parte da diferença é o tipo de lugar: o benchmark sorteia endereços do CNEFE, na maioria moradias, e a amostra independente é de comércio e prédio público. Sem moradia fora de Belo Horizonte, não dá para dizer qual dos dois vale para uma casa sem número.
+- Em Belo Horizonte o raio cobre 94%, acima do alvo: 35 m sobram para um cadastro de imóveis.
+- Laranja com raio acima de 3 km junta casos bons (vizinhos com bairro que desmente, quase metade até 100 m) e ruins. A `confianca` ali é uma média pouco informativa.
+
+"Rua 003" em Goiânia, quando o certo é "1003", caía a 8,3 km em amarelo com raio de 267 m. Agora é laranja com 897 m, porque o nome "3" existe em vários bairros. O raio ainda não cobre o erro; a cor e a `confianca` avisam.
+
+**Sem amostra independente:** `quadra`, `quadra_lote` e `lote` (9 consultas completas com cor azul em toda a amostra). O raio usa os mesmos 35 m de base e a `confianca` vem do CNEFE, marcada com `fonte: "cnefe"`. Nos 6 azuis da metade B, 3 ficaram a até 100 m, contra os 84% que a tabela do CNEFE prevê: pouco para concluir, mas é o lado a desconfiar.
+
+Para refazer: `bench/independente.mjs` roda o motor sobre a amostra (não publicada) e grava só métricas; `bench/calibrar.mjs` ajusta (`--ajustar 1`), gera a tabela (`--cnefe`) e mede (`--medir 1`).
 
 ## Loader do índice publicado (PR #7)
 
@@ -412,7 +450,7 @@ As 2 diferenças do DF são um CEP espalhado em mais de 3 fatias. A paridade com
 1. **Capitais grandes.** "Um arquivo por município" provavelmente não cabe no navegador para São Paulo e outras capitais (não medido). Desenho candidato: índice leve de logradouros por município, mais shards de pontos por logradouro ou faixa de CEP, baixados sob demanda.
 2. **Formato do cliente.** Parquet como artefato canônico do pipeline é bom (auditável, colunar). Para o cliente, ler Parquet exige uma biblioteca e não traz índice de busca. Candidato: formato próprio já indexado, gerado do Parquet, com fatias para os municípios grandes. Falta medir o índice de vias e prototipar.
 3. **Redução 236 MB → 3,5 MB no DF.** Medido: sem perda 25 MB, enxuto e comprimido 9,0 MB. O número do README só vale se o método de agregação for descrito.
-4. **Benchmark.** O sintético mede robustez a ruído, não calibra confiança. Gabarito real depende de pontos conferidos em campo, que ainda não existem.
+4. **Benchmark.** O sintético mede robustez a ruído, não calibra confiança. A calibração usa bases de fora do CNEFE, com pouca moradia e quase sem quadra e lote; pontos conferidos em campo ainda não existem.
 5. **Hospedagem.** Limites de tamanho de npm, jsDelivr e GitHub Pages precisam ser conferidos antes de escolher a distribuição.
 6. **CI.** O benchmark do CI roda sobre um recorte fixo e versionado, nunca sobre o CNEFE inteiro.
 
