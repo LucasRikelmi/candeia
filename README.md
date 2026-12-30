@@ -2,7 +2,7 @@
 
 Geocodificação de endereços brasileiros que roda no seu próprio código, sem servidor, sem chave de API e sem custo por consulta.
 
-> **Status: v1.2.0.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.2.0 traz o [motor híbrido](#motor-híbrido): busca da via por chave canônica e grafias candidatas, "S/N" escrito e margem do ponto da rua. Um benchmark de regressão roda no CI a cada PR.
+> **Status: v1.3.0.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; esses números de acurácia são da v1.2.0. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto e a cobertura do `raio` são bem menores (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR.
 
 ## O problema
 
@@ -33,7 +33,7 @@ npm install candeia
 No navegador, direto de um CDN:
 
 ```js
-import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.2.0/src/index.js";
+import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.3.0/src/index.js";
 ```
 
 ```js
@@ -58,7 +58,7 @@ const r = await geo.geocodificar("Rua 8, Qd 21 Lt 4", {
 
 Município pequeno é um arquivo só. Município grande baixa o índice de vias e só a fatia da via pedida: no benchmark, uma consulta fria em São Paulo baixa ~1,3 MB e a seguinte na mesma via não baixa nada. O loader confere o sha256 de cada arquivo contra o manifesto. A página `exemplo/index.html` mostra o uso no navegador. Fora do navegador, passe um `fetch` com `User-Agent` próprio, por exemplo `criarGeocodificador({ base, fetch: (u) => fetch(u, { headers: { "User-Agent": "meu-sistema/1.0" } }) })`: a Cloudflare barra assinaturas genéricas de cliente, como a do Python (ver [docs/PUBLICACAO.md](docs/PUBLICACAO.md)).
 
-Medido no benchmark (cenário com o endereço no índice, variante limpa; rodada 10): 77,7% até 100 m no geral e 94,9% com número de porta; com erro de digitação no nome, 75,6%. Verde acerta até 100 m em 99,9% dos casos. Endereço sem número fica em ~44%, limitado pela extensão da via, e o `raio` diz isso. Rua que não existe na cidade volta vermelho (centro do município) em 83% dos casos; no resto, casa com uma rua de nome parecido, e a cor e o `raio` mostram a incerteza. Numa amostra nova, de municípios que nunca entraram no ajuste, a consulta limpa cai para 74,3% até 100 m, e com número de porta fica em 96,0% (ver [Comparação numa amostra nova](#comparação-numa-amostra-nova)).
+Medido no benchmark, contra o próprio CNEFE (cenário com o endereço no índice, variante limpa; rodada 10): 77,7% até 100 m no geral e 94,9% com número de porta; com erro de digitação no nome, 75,6%. Verde acerta até 100 m em 99,9% dos casos. Endereço sem número fica em ~44%, limitado pela extensão da via, e o `raio` diz isso. Rua que não existe na cidade volta vermelho (centro do município) em 83% dos casos; no resto, casa com uma rua de nome parecido, e a cor e o `raio` mostram a incerteza. Numa amostra nova, de municípios que nunca entraram no ajuste, a consulta limpa cai para 74,3% até 100 m, e com número de porta fica em 96,0% (ver [Comparação numa amostra nova](#comparação-numa-amostra-nova)).
 
 Fluxo de uma consulta:
 
@@ -76,11 +76,14 @@ O índice guarda o nome da via como o CNEFE grava. O próprio CNEFE às vezes gr
 1. **Chave exata**, como o CNEFE grava.
 2. **Chave canônica:** letra+número sem espaço nem hífen (1 ou 2 letras, para não juntar palavras) e sem zero à esquerda. "C2", "C 2", "C-2" e "C 02" viram a mesma chave.
 3. **Grafia candidata:** número romano no fim do nome escrito em algarismo, ou o contrário, de 2 a 30 ("Rua Central 2" ↔ "Central II"). "I", "V" e "X" ficam de fora, porque podem ser letra. A candidata só é aceita se existir no índice do município. Se a cidade tem "Rua 2" e "Rua II" como ruas diferentes, vale a exata.
+4. **Grafia equivalente** (v1.3.0): grafia antiga ("Rui"/"Ruy", "Rafael"/"Raphael", "Osvaldo"/"Oswaldo"), número por extenso, ordinal ou romano ("Quinze"/"XV"/"15 de Novembro", "1º"/"Primeiro de Maio") e título abreviado ("Maj."/"Major"). Compara por igualdade, sem aproximar nomes diferentes, mas não garante que seja a mesma rua: homônimas em localidades diferentes também casam.
 
-Duas mudanças acompanham a busca:
+Quatro mudanças acompanham a busca:
 
 - **"S/N" escrito na consulta** ("S/N", "SN" ou "sem número" no fim): o ponto sai só dos endereços sem número da via, que costumam ficar em outro trecho. Sem o "S/N" escrito, nada muda, porque não dá para separar endereço sem número de número esquecido.
-- **Raio do ponto da rua 15% maior.** O raio cobria só ~75% dos erros desse método. O ponto não muda, só a margem declarada.
+- **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta, porque o 20 pode ser a casa de um condomínio; se for o número da rua, escreva "Rua X, 20".
+- **Km de rodovia** (v1.3.0): "BR 999 KM 19" traz o km em `km`, não em `numero`. O km só aproxima o trecho, não confirma o endereço, e o `raio` é o da via toda.
+- **Raio do ponto da rua 15% maior.** O raio cobria só ~75% dos erros desse método, medidos contra o CNEFE. O ponto não muda, só a margem declarada.
 
 Nada disso exige regerar o índice: tudo acontece na consulta. Nas consultas escritas como o CNEFE e sem "S/N", o ponto devolvido é idêntico ao do Candeia normal; muda só o `raio` do ponto da rua. Os números estão em [Comparação numa amostra nova](#comparação-numa-amostra-nova), e as medições, em `docs/ARQUITETURA.md` (rodadas 11 e 12).
 
@@ -96,9 +99,23 @@ Cada UF escreve endereço de um jeito. Na amostra inicial, o DF tem 96% dos regi
 ## Qualidade e honestidade sobre os números
 
 - Um score de similaridade não é probabilidade. A `confianca` devolvida é a fração medida no benchmark para a mesma cor e faixa de raio, validada fora da amostra (metade dos municípios ajusta, a outra mede). Ela não é separada por UF de propósito: a tabela por UF, mesmo encolhida para a nacional, errou mais nos municípios que ficaram fora do ajuste (Brier 0,0959 contra 0,0917 da nacional). A diferença entre municípios da mesma UF é maior que a diferença entre UFs, e a cor e o raio já carregam o que importa.
-- O benchmark sintético sorteia endereços do próprio CNEFE e os suja (abreviações, erros de digitação, campos faltando). Ele é otimista por construção, porque o gabarito vem da mesma base. Ainda não há validação com pontos conferidos em campo.
+- O benchmark sintético sorteia endereços do próprio CNEFE e os suja (abreviações, erros de digitação, campos faltando). Ele é otimista por construção, porque o gabarito vem da mesma base. A `confianca` e o `raio` foram calibrados nele e herdam esse otimismo. Ainda não há validação com pontos conferidos em campo.
 - O CNEFE é de 2022. Endereços novos não existem nele.
 - Coordenadas aproximadas servem para mapa, roteirização grosseira, estatística e triagem. Não servem para localizar um portão específico quando o nível devolvido for `logradouro` ou menor.
+
+### Medição com coordenadas de fora do CNEFE
+
+Primeira medição com referência independente, feita com o motor da v1.3.0 em uma amostra de desenvolvimento. É provisória: a amostra reservada para a medição final ainda não foi aberta.
+
+| referência | n | ≤100 m | >1 km | erro dentro do `raio` |
+|---|---|---|---|---|
+| postos de combustível (ANP) | 1.500 | 42,5% | 23,5% | 34,0% |
+| postos, só com número de porta | 1.071 | 56,3% | 13,4% | 28,2% |
+| locais de votação (TSE) | 1.500 | 40,3% | 24,9% | 42,9% |
+| locais de votação, só com número de porta | 538 | 63,8% | 11,7% | 24,9% |
+| endereços de Belo Horizonte (prefeitura) | 994 | 93,1% | 3,1% | 27,7% |
+
+"Erro dentro do `raio`" conta só as respostas que trazem `raio`. Na comparação contra o CNEFE, esse número é 93,5%. **Não trate o `raio` nem a `confianca` como garantia.** O `raio` é 0 quando o número de porta existe no índice, e não inclui a distância entre a porta e o ponto que a outra fonte marcou (o meio do lote ou do prédio, por exemplo). Isso explica parte da diferença, não toda: com número de porta, mais de 1 em cada 10 postos e locais de votação ainda fica a mais de 1 km. O TSE não informa como obteve as coordenadas. Recalibrar o `raio` e a `confianca` com referência independente é o próximo passo.
 
 ## Relação com outros projetos
 
@@ -133,7 +150,7 @@ Leitura:
 
 - Nas variantes padrão, o Candeia normal e o híbrido dão o mesmo resultado endereço por endereço. O híbrido só muda a resposta quando a consulta escreve a via de outro jeito que o CNEFE ou escreve "S/N", e muda o tamanho do `raio` do ponto da rua.
 - Fora da amostra de ajuste, a vantagem do Candeia não encolheu: na amostra antiga era 79,0 × 73,1% na consulta limpa, aqui é 74,3 × 66,9%. Os dois motores caíram, então os municípios novos são mais difíceis para ambos.
-- A margem declarada era o único ponto em que o geocodebr ganhava com folga (92,7 × 89,7%). O híbrido aumenta em 15% o raio do ponto da rua e passa a 93,5%. Nenhum acerto muda, só a margem fica mais honesta.
+- A margem declarada era o único ponto em que o geocodebr ganhava com folga (92,7 × 89,7%). O híbrido aumenta em 15% o raio do ponto da rua e passa a 93,5%. Nenhum acerto muda, só a margem fica maior. Isso vale contra o CNEFE; com referência independente, a cobertura do Candeia é bem menor ([medição](#medição-com-coordenadas-de-fora-do-cnefe)).
 - Em erro de digitação, os dois empatam acima de 1 km (9,3 × 9,4%).
 - Por UF, o Candeia fica à frente em todas na consulta limpa, mas em PE e SP o intervalo cruza zero, ou seja, é empate estatístico. A maior diferença é em RO (75,3 × 46,2%).
 - Nos 321 endereços em que só o geocodebr acerta, 216 são do ponto da rua (consulta sem número) e 105 são número de porta repetido em pontos distantes da mesma via.
@@ -160,9 +177,11 @@ A comparação anterior, na amostra em que o Candeia foi ajustado (66 mil consul
 - [x] Índice publicado e loader sob demanda
 - [x] Benchmark de regressão no CI
 - [ ] Validação com pontos conferidos em campo
+- [ ] Recalibrar `raio` e `confianca` com referência independente do CNEFE
 - [x] Calibração de confiança por UF: medida e descartada, piora fora da amostra (ver abaixo)
 - [x] Comparação com o geocodebr nos mesmos endereços, também numa amostra nova (ver [Relação com outros projetos](#relação-com-outros-projetos))
 - [x] Motor híbrido: grafia canônica, romano ↔ número, "S/N" escrito e margem do ponto da rua (ver [Motor híbrido](#motor-híbrido))
+- [x] Grafia equivalente do nome da via e complemento sem vírgula (v1.3.0)
 - [ ] Script da amostra nova no repositório, para reproduzir a validação fora da amostra
 - [x] Pacote no npm
 - [x] Guia de contribuição com casos de teste por UF ([CONTRIBUTING.md](CONTRIBUTING.md))
