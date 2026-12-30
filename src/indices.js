@@ -14,7 +14,7 @@ import { normalizeBase, TIPOS_VIA, TIPOS_RODOVIA } from "./normalizar.js";
 export function construirBlockingIndex(indiceMunicipios) {
   const bl = {};
   for (const cod in indiceMunicipios) {
-    const m = {};
+    const m = Object.create(null); // token "constructor" não pode achar o herdado
     for (const via in indiceMunicipios[cod]) {
       for (const tok of via.split(" ")) {
         if (tok && !TIPOS_VIA.has(tok) && !TIPOS_RODOVIA.has(tok)) (m[tok] ??= []).push(via);
@@ -59,7 +59,7 @@ export function construirIndiceCepBairro(indiceMunicipios, cepIndexPronto) {
   for (const cod in cepIdx) {
     const porCep = {};
     for (const cep in cepIdx[cod]) {
-      const contagem = {};
+      const contagem = Object.create(null);
       for (const entry of cepIdx[cod][cep]) {
         if (entry.b) contagem[entry.b] = (contagem[entry.b] || 0) + 1;
       }

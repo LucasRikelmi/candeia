@@ -93,8 +93,9 @@ export function construirIndiceCnefe(linhasCnefe) {
   for (const row of linhasCnefe) {
     const r = entradaDeLinhaCnefe(row);
     if (!r || !r.via) continue;
-    idx[r.codMunicipio] ??= {};
-    (idx[r.codMunicipio][r.via] ??= []).push(r.entry);
+    const dic = (idx[r.codMunicipio] ??= {});
+    if (!Object.hasOwn(dic, r.via)) dic[r.via] = []; // via "constructor": sem isto acharia a função herdada
+    dic[r.via].push(r.entry);
   }
   return idx;
 }

@@ -3,6 +3,8 @@
 // 4) SIMILARIDADE (aplicada SOMENTE ao nome da via)
 // ----------------------------------------------------------------------
 
+import { ler } from "./normalizar.js";
+
 export function jaroWinkler(s1, s2) {
   if (s1 === s2) return 1;
   const l1 = s1.length, l2 = s2.length;
@@ -155,7 +157,7 @@ export const _ROMANO_PARA_NUM = {
 export function _normalizarNumeralFinalBairro(s) {
   const tokens = s.split(" ");
   const ultimo = tokens[tokens.length - 1];
-  if (_ROMANO_PARA_NUM[ultimo]) tokens[tokens.length - 1] = _ROMANO_PARA_NUM[ultimo];
+  if (ler(_ROMANO_PARA_NUM, ultimo)) tokens[tokens.length - 1] = _ROMANO_PARA_NUM[ultimo];
   return tokens.join(" ");
 }
 
