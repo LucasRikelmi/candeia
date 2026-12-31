@@ -20,6 +20,8 @@ const APELIDOS = new Map(Object.entries({ floripa: "florianopolis", sampa: "sao 
 const ABREV_TIPO = new Set(["r", "av", "tv", "al", "rod", "est", "pca", "trav", "br"]);
 const TIPO_CLARO = new Set(["rua", "avenida", "travessa", "alameda", "praca", "rodovia", "estrada", "viela", "beco", "ladeira", "largo"]);
 
+const ENCHIMENTO = /^(?:la|aqui|ali|ca|ai)$/; // "lá em Goiânia": não é bairro
+
 // Texto → { t: palavras, p: pontuação antes de cada uma, cep }.
 export function palavras(texto) {
   let cep = "";
@@ -120,7 +122,8 @@ function campos(s, r, municipios) {
   if (!numero && /\bsem numero\b/.test(s.t.join(" "))) numero = "sn";
   const cidade = APELIDOS.get(um("C")) || um("C"), ufEscrita = um("U"), uf = ESTADOS.get(ufEscrita) || (UFS.has(ufEscrita) ? ufEscrita : "");
   const c = municipios && cidade ? separarLinha(`${cidade}${uf ? " " + uf : ""}`, { municipios }) : null;
-  return { rua: um("R"), numero, complemento: (trechos.K || []).map((x) => x.join(" ")).join(" "), bairro: um("B"), cidade, uf, cep: s.cep,
+  const bairro = um("B");
+  return { rua: um("R"), numero, complemento: (trechos.K || []).map((x) => x.join(" ")).join(" "), bairro: ENCHIMENTO.test(bairro) ? "" : bairro, cidade, uf, cep: s.cep,
     municipios: c ? c.municipios : [], evidenciaMunicipio: c ? c.evidenciaMunicipio : null };
 }
 
@@ -145,9 +148,23 @@ const crus = (texto) => [...String(texto ?? "").matchAll(CRUS)].map((m) => ({ x:
 const RE_FIM = /[,;:.?!|()\n]|\s[-–]\s/;
 const PARA = new Set(["em", "no", "na", "nos", "nas", "la", "aqui"]); // "... com a rua 9 em Goiânia", "... no Setor Sul"
 
+// "rua augusta são paulo sp": onde começa o nome de município que fecha o trecho (com ou sem UF), se
+// antes dele sobra nome de rua. -1 se não há. "Rua São Paulo" não perde o nome.
+function cidadeNoFim(t, municipios) {
+  const fins = [t.length];
+  for (let k = 1; k <= 4; k++) { const u = t.slice(-k).join(" "); if (t.length > k && (ESTADOS.has(u) || (k === 1 && UFS.has(u)))) fins.push(t.length - k); }
+  let ini = -1;
+  for (const f of fins) for (let i = f - 1; i > 0 && f - i <= (municipios?.max || 0); i--) {
+    const nome = t.slice(i, f).join(" ");
+    if ((municipios.porNome.has(nome) || APELIDOS.has(nome)) && t.slice(0, i).some((x) => !TIPOS_VIA.has(x) && !ABREV_TIPO.has(x)) && (ini < 0 || i < ini)) ini = i;
+  }
+  return ini;
+}
+
 // Texto depois de "esquina com" → { rua, resto }: a segunda rua vai até a pontuação, até "em"/"no" ou
-// até onde o modelo já lê bairro ou cidade.
-function cortarOutraRua(depois, modelo, municipios) {
+// até onde o modelo já lê bairro ou cidade. Sem vírgula antes da cidade o modelo pode errar esse limite, e
+// por isso sai também o corte pelo nome de município. Devolve os cortes na ordem em que devem ser tentados.
+function cortesDaOutraRua(depois, modelo, municipios) {
   // "Av. Dr. Albeny": ponto de abreviatura não encerra o nome.
   const pont = RE_FIM.exec(depois.replace(/(?<![\p{L}\d])(\p{L}{1,4})\./gu, "$1 ")), ate = pont ? pont.index : depois.length;
   const t = crus(depois.slice(0, ate)), s = palavras(depois.slice(0, ate));
@@ -159,8 +176,9 @@ function cortarOutraRua(depois, modelo, municipios) {
       ("NK".includes(k) && r[i - 1] === "R" && (s.t[i] === "sn" || (/^[a-z]{4,}$/.test(s.t[i - 1]) && !TIPOS_VIA.has(s.t[i - 1])))))); // "Linha 21" é nome
     if (j > 0) n = Math.min(n, j);
   }
-  const fim = n ? t[n - 1].f : 0;
-  return { rua: depois.slice(0, fim).trim(), resto: depois.slice(fim) };
+  const c = cidadeNoFim(t.map((w) => w.x), municipios), cortes = [n];
+  if (c > 0 && c !== n) cortes.push(c);
+  return cortes.filter(Boolean).map((k) => ({ rua: depois.slice(0, t[k - 1].f).trim(), resto: depois.slice(t[k - 1].f) }));
 }
 
 const REFERENCIA = "(?:(?:bem|logo|quase|ali|fica)\\s+)*(?:(?:perto|pr[oó]xim[oa]s?|prox\\.?|ao lado|do lado|(?:em|na) frente|defronte|vizinh[oa])\\s+(?:d[aeo]s?|[aà]o?s?)|(?:atr[aá]s|antes|depois|em cima|ao fundo|nos fundos)\\s+d[aeo]s?)\\s+";
@@ -188,9 +206,13 @@ export async function buscarEndereco(geo, texto, opcoes = {}) {
   const esq = acharEsquina(texto);
   let r = null;
   if (esq) {
-    const { rua, resto } = cortarOutraRua(esq.depois, opcoes.modelo, opcoes.municipios);
-    if (rua) {
-      r = await buscar(geo, `${esq.antes}, ${resto.replace(/^[\s,;:.)]+/, "")}`, rua, opcoes);
+    let rua = "";
+    for (const corte of cortesDaOutraRua(esq.depois, opcoes.modelo, opcoes.municipios)) {
+      const x = await buscar(geo, `${esq.antes}, ${corte.resto.replace(/^[\s,;:.)]+/, "")}`, corte.rua, opcoes);
+      if (!r || x.opcoes[0]?.cruzamentoConfere || x._nota > r._nota) { r = x; rua = corte.rua; }
+      if (r.opcoes[0]?.cruzamentoConfere) break;
+    }
+    if (r) {
       if (!r.opcoes[0]?.cruzamentoConfere) {
         const inteira = await buscar(geo, texto, "", opcoes);
         if (esq.fraca || inteira._nota > r._nota) r = inteira;
@@ -216,7 +238,7 @@ async function buscar(geo, texto, cruzamento, { modelo, municipios, municipio = 
   const candidatas = [];
   if (g.municipioConfirmado) {
     const cods = dado || g.evidenciaMunicipio === "uf" ? [g.municipio] : [g.municipio, ...g.municipios.filter((x) => x !== g.municipio)].slice(0, MAX_CIDADES);
-    candidatas.push({ rua: g.rua, numero: g.numero, complemento: g.complemento, bairro: g.bairro, cep: g.cep, municipios: cods, evidenciaMunicipio: g.evidenciaMunicipio, perda: 0, regra: true });
+    candidatas.push({ rua: g.rua, numero: g.numero, complemento: g.complemento, bairro: ENCHIMENTO.test(g.bairro || "") ? "" : g.bairro, cep: g.cep, municipios: cods, evidenciaMunicipio: g.evidenciaMunicipio, perda: 0, regra: true });
   }
   for (const c of lidas) {
     if (c.rua && c.municipios.length && !(dado && c.evidenciaMunicipio !== "uf")) candidatas.push({ ...c, municipios: c.municipios.slice(0, c.uf ? 2 : MAX_CIDADES) });
