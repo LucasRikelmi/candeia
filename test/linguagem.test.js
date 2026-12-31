@@ -141,3 +141,36 @@ test("\"lá em\" e \"aqui em\" não viram bairro", async () => {
   for (const t of ["moro na rua 8, lá em Vila Sintética", "moro na rua 8 lá em Vila Sintética", "rua 8, aqui em Vila Sintética go"])
     assert.equal((await buscarEndereco(geo, t, { modelo, municipios })).campos.bairro, "", t);
 });
+test("fim do nome da rua que também é cidade não vira resposta em outra cidade", async () => {
+  const cid = G.prepararMunicipios([{ cod: COD, nome: "Flores", uf: "PE", tamanho: 10 }]);
+  for (const t of ["rua das flores", "quero ir na rua das flores", "rua das flores, 10"]) {
+    const r = await buscarEndereco(geo, t, { modelo, municipios: cid });
+    assert.deepEqual([r.perguntar, r.falta, r.opcoes.length, r.campos.rua], [true, "cidade", 0, "rua das flores"], t);
+  }
+  const r = await buscarEndereco(geo, "avenida getulio vargas em flores", { modelo, municipios: cid });
+  assert.deepEqual([r.perguntar, r.opcoes[0].rua], [false, "avenida getulio vargas"]);
+});
+test("cidade colada na rua: nome igual confirma, nome parecido pergunta a cidade e mantém a opção", async () => {
+  const cid = G.prepararMunicipios([{ cod: COD, nome: "Rio Verde", uf: "GO", tamanho: 10 }]);
+  const ok = await buscarEndereco(geo, "avenida getulio vargas rio verde", { modelo, municipios: cid });
+  assert.deepEqual([ok.perguntar, ok.opcoes[0].rua], [false, "avenida getulio vargas"]);
+  const duvida = await buscarEndereco(geo, "avenida g vargas rio verde", { modelo, municipios: cid });
+  assert.deepEqual([duvida.perguntar, duvida.falta, duvida.opcoes[0]?.rua, duvida.opcoes[0]?.empatada], [true, "cidade", "avenida getulio vargas", true]);
+});
+test("município que o índice não tem volta em `foraDoIndice`, sem erro", async () => {
+  const falta = "8888888", erro = () => { throw Object.assign(new Error("fora"), { codigo: G.FORA_DO_INDICE }); };
+  const g = { geocodificar: async (e, o) => (o.municipio === falta ? erro() : geo.geocodificar(e, o)), viasPossiveis: async (r, o) => (o.municipio === falta ? erro() : geo.viasPossiveis(r, o)) };
+  const cid = G.prepararMunicipios([{ cod: falta, nome: "Boa Esperança do Norte", uf: "MT" }, { cod: COD, nome: "Boa Esperança", uf: "MT", tamanho: 10 }]);
+  for (const t of ["rua 8 em boa esperança do norte mt", "rua 8, 100, boa esperança do norte - mt"]) {
+    const r = await buscarEndereco(g, t, { modelo, municipios: cid });
+    assert.deepEqual([r.perguntar, r.falta, r.opcoes.length, r.foraDoIndice], [true, "cidade", 0, [falta]], t);
+    const l = await G.geocodificarLinha(g, t, { municipios: cid });
+    assert.deepEqual([l.resultado, l.foraDoIndice], [null, [falta]], t);
+  }
+  // A cidade informada por quem chama continua dando erro.
+  await assert.rejects(G.geocodificarLinha(g, "rua 8", { municipios: cid, municipio: falta }), { codigo: G.FORA_DO_INDICE });
+});
+test("o carregador identifica o município fora do índice por `codigo`", async () => {
+  const c = G.criarGeocodificador({ base: "https://x/", fetch: async () => new Response(JSON.stringify({ municipios: {} })) });
+  await assert.rejects(c.geocodificar("rua 8", { municipio: "5101837" }), { codigo: "municipio_fora_do_indice" });
+});

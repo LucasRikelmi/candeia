@@ -21,6 +21,6 @@ export {
 export { confiancaDe, faixaRaio, FAIXAS_RAIO } from "./calibracao.js";
 export { CALIBRACAO, CALIBRACAO_CNEFE } from "./calibracao_tabela.js";
 export { RAIO_COBERTURA, RAIO_AJUSTE } from "./incerteza.js";
-export { criarGeocodificador, MAX_FATIAS_CEP } from "./loader.js";
+export { criarGeocodificador, MAX_FATIAS_CEP, FORA_DO_INDICE } from "./loader.js";
 export { separarLinha, geocodificarLinha, prepararMunicipios, LINHA_MAX, MAX_HOMONIMOS } from "./linha.js";
 export { listarOpcoes, MAX_OPCOES } from "./opcoes.js";

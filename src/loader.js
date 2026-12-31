@@ -19,6 +19,8 @@ import { viasPossiveis } from "./opcoes.js";
 const NAO_CARREGADA = Object.freeze([]);
 // CEP cujos pontos estão espalhados em mais fatias que isto não é baixado (CEP genérico).
 export const MAX_FATIAS_CEP = 3;
+// `codigo` do erro de município que o índice não tem (criado depois de 2022, por exemplo).
+export const FORA_DO_INDICE = "municipio_fora_do_indice";
 
 
 export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, verificarHash = true,
@@ -55,7 +57,7 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
     }
     const p = (async () => {
       const m = ler((await obterManifesto()).municipios || {}, cod);
-      if (!m) throw new Error(`Candeia: município ${cod} não está no manifesto`);
+      if (!m) throw Object.assign(new Error(`Candeia: município ${cod} não está no manifesto`), { codigo: FORA_DO_INDICE });
       if (m.tipo === "vazio") return { cod, vazio: true };
       const uf = m.uf || UF_POR_PREFIXO[cod.slice(0, 2)];
       const hash = Object.fromEntries((m.arquivos || []).map((a) => [a.nome, a.sha256]));

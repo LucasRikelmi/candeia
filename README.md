@@ -2,7 +2,7 @@
 
 Geocodificação de endereços brasileiros que roda no seu próprio código, sem servidor, sem chave de API e sem custo por consulta.
 
-> **Status: v1.4.0.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da v1.3.2. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A v1.3.2 traz posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor): **confira essa seção antes de atualizar de uma versão anterior a ela.** A v1.4.0 deixa de ler "Casa 20" como lote 20 fora do DF e traz, como opção, [busca por frase e lista de endereços possíveis](#frase-comum-e-mais-de-um-endereço-possível).
+> **Status: v1.4.1.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da v1.3.2. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A v1.3.2 traz posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor): **confira essa seção antes de atualizar de uma versão anterior a ela.** A v1.4.0 deixa de ler "Casa 20" como lote 20 fora do DF e traz, como opção, [busca por frase e lista de endereços possíveis](#frase-comum-e-mais-de-um-endereço-possível).
 
 ## O problema
 
@@ -33,7 +33,7 @@ npm install candeia
 No navegador, direto de um CDN:
 
 ```js
-import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.4.0/src/index.js";
+import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.4.1/src/index.js";
 ```
 
 ```js
@@ -72,7 +72,7 @@ const r = await geocodificarLinha(geo, "rua 8 120 centro goiania go", { municipi
 // `resultado` é a mesma resposta de geo.geocodificar.
 ```
 
-Se o texto não traz a UF e a rua não existe na cidade lida, `resultado` vem `null` e `municipios` traz os palpites: pergunte a cidade e chame de novo com `{ municipio: "5208707" }`. O índice é de 2022: município criado depois (Boa Esperança do Norte/MT, 5101837) não está nele, e a consulta que cai nele termina em erro. Tire-o da lista ou trate o erro. Vários municípios em `municipios` são homônimos. A separação faz várias consultas ao motor por endereço e, com homônimos, baixa até três municípios. Medição e limites em [docs/LINHA_UNICA.md](docs/LINHA_UNICA.md): o teste usa texto sintético, não digitado por gente.
+Se o texto não traz a UF e a rua não existe na cidade lida, `resultado` vem `null` e `municipios` traz os palpites: pergunte a cidade e chame de novo com `{ municipio: "5208707" }`. O índice é de 2022: município criado depois (Boa Esperança do Norte/MT, 5101837) não está nele. Lido do texto, volta em `foraDoIndice`, sem resultado; passado em `municipio`, dá erro com `codigo: "municipio_fora_do_indice"`. Vários municípios em `municipios` são homônimos. A separação faz várias consultas ao motor por endereço e, com homônimos, baixa até três municípios. Medição e limites em [docs/LINHA_UNICA.md](docs/LINHA_UNICA.md): o teste usa texto sintético, não digitado por gente.
 
 ### Frase comum e mais de um endereço possível
 

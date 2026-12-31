@@ -16,6 +16,7 @@ r.falta;     // "bairro": o que resolveria a dúvida
 r.opcoes;    // até 6 lugares, cada um com rua, bairros, ponto e raio
 r.bairros;   // os bairros de todas as opções empatadas, para quando a lista é longa
 r.ignorado;  // ["perto do hospital"]: o que foi escrito e não entrou na busca
+r.foraDoIndice; // códigos de cidades lidas que o índice não tem (quase sempre vazio)
 ```
 
 ## Quem faz o quê
@@ -100,6 +101,16 @@ A correção foi ajustada nas outras 135 esquinas, mas as 205 já tinham sido me
 
 Contra a segunda referência, `geocodificarLinha` diverge em 2,8% e 6,0%. A comparação o favorece, porque ele usa o próprio motor de referência e a lista escolhe de outro jeito entre ruas de mesmo nome, mas não há coordenada para dizer quem acerta.
 
+**Rua sem cidade** (v1.4.1, 2026-12-31). "Rua das Flores", sem cidade, era lida como uma rua em Flores/PE e voltava como resposta única. Agora, se tirar a cidade não deixa nome de rua, ela é parte do nome. Se deixa, mas não há número, pontuação nem "em" entre as duas, a cidade só vale quando a rua tem nome quase igual no índice (0,97) ou o bairro, o CEP ou a esquina conferem. Senão as opções ficam na lista e a resposta traz `perguntar: true` e `falta: "cidade"`. Medido uma vez em 600 endereços novos do CNPJ, com o código congelado:
+
+| Texto sem cidade | Resposta única em cidade errada, antes | Depois |
+|---|---|---|
+| só a rua | 33 de 600 | 5 |
+| rua e número | 28 de 600 | 0 |
+| "quero ir na" + rua | 34 de 600 | 11 |
+
+O custo é perguntar mais quando a cidade está certa, mas colada na rua, sem vírgula nem UF: 21 de 551 textos com o nome certo e 48 de 511 com uma letra a menos. Com número entre a rua e a cidade, 4 e 7. Em nenhum desses textos, nem nas 12 formas (300 endereços) e nas 340 esquinas, o ponto certo se perdeu.
+
 **Lista de opções.** 1.200 endereços de outra parte da amostra, com os campos perfeitos mas sem bairro e sem CEP. Em 976 a rua e o bairro completos existem no índice, e o ponto do endereço completo é a referência (até 300 m):
 
 - `listarOpcoes` pergunta em 54 (5,5%).
@@ -112,8 +123,8 @@ Contra a segunda referência, `geocodificarLinha` diverge em 2,8% e 6,0%. A comp
 - **A referência é a leitura perfeita, não o lugar real.** O CNPJ não tem coordenada. O erro do motor e do CNEFE continua valendo por cima destes números (ver [VALIDACAO.md](VALIDACAO.md)).
 - **Ponto de referência não ajuda.** "Perto do hospital" só volta em `ignorado`, porque o índice não tem estabelecimentos.
 - **Esquina depende do nome das duas ruas.** Se uma delas não existe no índice com aquele nome (26% da amostra), o ponto sai como se a esquina não tivesse sido escrita. Texto com três ruas usa só as duas primeiras.
-- **Sem cidade não há busca.** Se quem chama não passar `municipio`, a resposta é `falta: "cidade"`. Mas nome de rua que também é nome de cidade engana: "rua das flores", sem cidade, é lido como uma rua em Flores/PE e volta com `perguntar: false`. Se a tela já sabe a cidade, passe `municipio`; se não sabe, mostre a cidade lida para a pessoa conferir.
-- **Município criado depois de 2022** (Boa Esperança do Norte/MT, 5101837) não está no índice, e a busca que cai nele termina em erro. Tire-o da lista de municípios ou trate o erro.
+- **Sem cidade não há busca.** Se quem chama não passar `municipio`, a resposta é `falta: "cidade"`. Nome de rua que termina em nome de cidade ainda pode enganar sem que ela pergunte (ver "Rua sem cidade" acima). Se a tela já sabe a cidade, passe `municipio`; se não sabe, mostre a cidade lida para a pessoa conferir.
+- **Município criado depois de 2022** (Boa Esperança do Norte/MT, 5101837) não está no índice. Lido do texto, volta em `foraDoIndice`, com `falta: "cidade"` e sem opção. Passado em `municipio`, continua dando erro, com `codigo: "municipio_fora_do_indice"`.
 - Cada cidade candidata é um download. `buscarEndereco` consulta até 5 por frase.
 
 ## Repetir

@@ -265,10 +265,16 @@ export async function geocodificarLinha(geo, texto, { municipios = null, municip
     propor(s._iNum + 1, "", s._iNum + 1);
   }
   let melhor = null;
+  const foraDoIndice = [];
   for (const [i, cod] of cods.entries()) for (const h of hip) {
-    if (!h.rua) continue;
+    if (!h.rua || foraDoIndice.includes(cod)) continue;
     const endereco = montarEndereco(h.rua, h.numero, h.complemento);
-    const r = await geo.geocodificar(endereco, { municipio: cod, bairro: h.bairro, cep: s.cep });
+    let r;
+    try { r = await geo.geocodificar(endereco, { municipio: cod, bairro: h.bairro, cep: s.cep }); } catch (e) {
+      // Cidade lida do texto que o índice não tem: não é falha de quem chamou. A informada em `municipio` é.
+      if (e?.codigo !== "municipio_fora_do_indice" || municipio != null) throw e;
+      foraDoIndice.push(cod); continue;
+    }
     const nota = (r.viaScore || 0) + (r.bairroMatch ? 0.12 : 0) + (r.metodo === "numero" ? 0.1 : 0) + (r.cepMatch ? 0.08 : 0) +
       Math.min(h.rua.split(" ").length, 8) * 0.01 + (h.base ? 0.03 : 0) - i * 0.02;
     if (!melhor || nota > melhor.nota) melhor = { nota, r, h, cod, endereco };
@@ -279,6 +285,6 @@ export async function geocodificarLinha(geo, texto, { municipios = null, municip
   return {
     resultado: vale ? melhor?.r ?? null : null, municipio: vale ? melhor?.cod ?? null : null, municipioConfirmado: confirmado,
     municipios: municipio != null ? cods : s.municipios, evidenciaMunicipio: municipio != null ? "informado" : s.evidenciaMunicipio,
-    endereco: melhor?.endereco ?? s.endereco, rua: h.rua, numero: h.numero, complemento: h.complemento, bairro: h.bairro, cep: s.cep,
+    endereco: melhor?.endereco ?? s.endereco, rua: h.rua, numero: h.numero, complemento: h.complemento, bairro: h.bairro, cep: s.cep, foraDoIndice,
   };
 }

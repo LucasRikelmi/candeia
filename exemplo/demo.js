@@ -430,6 +430,9 @@ function mostrarFrase(r, ms, custo) {
     titulo = falta === "cidade" ? "Falta a cidade" : c.rua ? "Rua não encontrada" : "Falta a rua";
     sub = falta === "cidade" ? "Escreva também a cidade, por exemplo “rua 8, Goiânia”."
       : c.rua ? "Nenhuma rua com esse nome apareceu no cadastro da cidade. Confira a grafia ou tente a busca em campos." : "Não deu para reconhecer o nome da rua. Escreva a rua e a cidade.";
+  } else if (empatadas.length === 1) { // achou, mas a cidade lida pode ser o fim do nome da rua
+    titulo = "Confira a cidade";
+    sub = `A frase foi lida como cidade de ${nomeDe.get(m.municipio) || m.municipio}. Se não for essa, escreva a cidade e o estado.`;
   } else if (empatadas.length) {
     titulo = `${nf.format(n)} lugares possíveis`;
     sub = { bairro: "Escolha um na lista ou acrescente o bairro à frase.", cidade: "Escolha um na lista ou acrescente a cidade e o estado à frase.",
