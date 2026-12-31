@@ -135,7 +135,7 @@ test("esquina sem vírgula antes da cidade, e nome de cidade que é nome de rua"
     assert.deepEqual([r.opcoes[0]?.metodo, r.campos.cruzamento, r.ignorado], ["cruzamento", "rua da bahia", []], t);
   }
   const r = await buscarEndereco(geo, "rua 8 esquina com rua são paulo", { modelo, municipios: sp, municipio: COD });
-  assert.equal(r.campos.cruzamento || r.ignorado[0], "esquina com rua são paulo".slice(r.campos.cruzamento ? 12 : 0));
+  assert.deepEqual(r.ignorado, ["esquina com rua são paulo"]); // não corta o nome da rua
 });
 test("\"lá em\" e \"aqui em\" não viram bairro", async () => {
   for (const t of ["moro na rua 8, lá em Vila Sintética", "moro na rua 8 lá em Vila Sintética", "rua 8, aqui em Vila Sintética go"])

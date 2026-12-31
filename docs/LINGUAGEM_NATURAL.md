@@ -79,6 +79,16 @@ O modelo sozinho piorava muito as formas comuns no ajuste (9,0% contra 1,5% das 
 
 Passaram a ficar até 100 m 64 endereços e deixaram de ficar 8. A esquina se confirmou no índice em 152 dos 205 (74%); nesses, 78,9% ficam até 100 m. O raio informado para o ponto de esquina é 120 m e cobriu 84% dos casos.
 
+**Esquina sem vírgula antes da cidade** ("avenida paulista esquina com rua augusta são paulo"). O modelo às vezes corta a segunda rua no lugar errado ("rua augusta são"). Agora, se esse corte não acha a esquina, vale o corte pelo nome de município. Nas mesmas 205 esquinas, sem bairro e sem pontuação nenhuma, até 100 m:
+
+| Fim do texto | Antes | Depois | Melhoram / pioram |
+|---|---|---|---|
+| só a cidade | 51,7% | 59,5% | 17 / 1 |
+| cidade e UF | 54,1% | 59,5% | 12 / 1 |
+| com vírgula antes da cidade | 59,0% | 59,5% | 1 / 0 |
+
+A correção foi ajustada nas outras 135 esquinas, mas as 205 já tinham sido medidas uma vez: não são amostra nova.
+
 **Sobra no nome da rua, em amostra nova** (2026-12-31). 600 endereços do CNPJ de cidades fora do treino, nas 12 formas (7.200 textos), medidos uma vez com o código congelado. Textos sem nenhuma opção caíram de 502 para 343. Em % de textos com ponto diferente da referência:
 
 | Referência | Formas | Antes | Depois | Melhoram / pioram |
