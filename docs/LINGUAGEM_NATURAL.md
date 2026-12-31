@@ -15,6 +15,7 @@ r.perguntar; // true: há mais de um lugar possível
 r.falta;     // "bairro": o que resolveria a dúvida
 r.opcoes;    // até 6 lugares, cada um com rua, bairros, ponto e raio
 r.bairros;   // os bairros de todas as opções empatadas, para quando a lista é longa
+r.ignorado;  // ["perto do hospital"]: o que foi escrito e não entrou na busca
 ```
 
 ## Quem faz o quê
@@ -22,6 +23,12 @@ r.bairros;   // os bairros de todas as opções empatadas, para quando a lista �
 O modelo só diz que palavras são rua, número, complemento, bairro, cidade e UF. Rua, bairro e ponto de cada opção saem do índice, então ele não tem como sugerir uma rua que não existe. As regras de `linha.js` e o modelo propõem leituras, e ganha a que o índice mais confirma.
 
 Uma rua vira dois lugares quando há mais de 300 m sem ponto entre os trechos (2 km dentro do mesmo bairro). Rodovia é sempre um lugar só. A dúvida fica entre as opções que conferem com tudo o que a melhor confere: nome, bairro, CEP e número.
+
+**Sobra no nome da rua.** Em "rua 01 residencial aquarelle" nenhuma rua tem esse nome inteiro. Nesse caso a lista pergunta ao motor, que sabe tirar a sobra, e usa a via que ele achar. Ela vale menos que um nome limpo, para a leitura melhor ganhar quando existir.
+
+**Esquina.** "Rua X esquina com rua Y", "esq. c/ Y", "na esquina da X com a Y" e "rua X com rua Y" são lidos como rua X com `cruzamento` Y (`src/esquina.js`). O ponto é onde os pontos das duas ruas no índice mais se aproximam, aceito até 120 m, com `metodo: "cruzamento"` e `cruzamentoConfere: true`. A esquina também resolve qual das ruas de mesmo nome é a certa. Se o número da porta está no índice, vale o ponto do número. Quando as duas ruas se encontram em lugares a mais de 400 m um do outro, cada encontro é uma opção. Sem o modelo, passe `campos.cruzamento` a `listarOpcoes`.
+
+**O que não foi usado.** `ignorado` traz os trechos de referência ("perto do hospital") e a esquina que não se confirmou, para a tela poder avisar. Vazio não garante que tudo foi usado: ele só reconhece as expressões de referência mais comuns.
 
 ## O modelo
 
@@ -52,7 +59,7 @@ O treino usa 40 mil frases montadas por `bench/linguagem_natural/gerar.mjs` com 
 
 As 81 reservadas entraram em duas medições agregadas antes da final, as duas com o modelo ainda sem as regras (79,7% na primeira versão).
 
-**Endereço escrito do jeito comum.** 200 endereços de teste nas 12 formas de [LINHA_UNICA.md](LINHA_UNICA.md), em % de textos com ponto diferente da separação perfeita:
+**Endereço escrito do jeito comum** (primeira versão, antes das correções abaixo). 200 endereços de teste nas 12 formas de [LINHA_UNICA.md](LINHA_UNICA.md), em % de textos com ponto diferente da separação perfeita:
 
 | Formas | `geocodificarLinha` | `buscarEndereco` |
 |---|---|---|
@@ -62,6 +69,26 @@ As 81 reservadas entraram em duas medições agregadas antes da final, as duas c
 A diferença nas comuns são 17 textos piores e 7 melhores em 1.687. Os 17 vêm de só 6 endereços, e em 13 deles a leitura final é igual à das regras: quem falha é `listarOpcoes`, que não acha a rua quando sobra texto no nome dela ("rua 01 residencial aquarelle"), caso em que o motor ainda responde.
 
 O modelo sozinho piorava muito as formas comuns no ajuste (9,0% contra 1,5% das regras). Por isso as regras continuam, e para endereço já bem escrito `geocodificarLinha` segue sendo a melhor escolha.
+
+**Esquina, contra coordenada de fora do CNEFE** (2026-12-31). 340 endereços com esquina escrita, da ANP e do TSE, do lado de desenvolvimento da validação. 135 serviram para ajustar e 205, de outros municípios, foram medidos uma vez com o código congelado. O texto leva bairro e cidade:
+
+| 205 esquinas novas | até 100 m | até 200 m | até 500 m | mais de 1 km |
+|---|---|---|---|---|
+| Ignorando a esquina | 37,6% (IC 95%: 31 a 44) | 58,0% | 75,6% | 17,1% |
+| **Usando a esquina** | **64,9%** (58 a 71) | 79,0% | 85,9% | 9,8% |
+
+Passaram a ficar até 100 m 64 endereços e deixaram de ficar 8. A esquina se confirmou no índice em 152 dos 205 (74%); nesses, 78,9% ficam até 100 m. O raio informado para o ponto de esquina é 120 m e cobriu 84% dos casos.
+
+**Sobra no nome da rua, em amostra nova** (2026-12-31). 600 endereços do CNPJ de cidades fora do treino, nas 12 formas (7.200 textos), medidos uma vez com o código congelado. Textos sem nenhuma opção caíram de 502 para 343. Em % de textos com ponto diferente da referência:
+
+| Referência | Formas | Antes | Depois | Melhoram / pioram |
+|---|---|---|---|---|
+| Lista com os campos perfeitos | 9 comuns | 3,9 | 2,3 | 83 / 0 |
+| | 3 de estresse | 8,9 | 6,3 | 44 / 1 |
+| Motor com os campos perfeitos | 9 comuns | 8,2 | 6,7 | 72 / 0 |
+| | 3 de estresse | 12,9 | 10,5 | 40 / 1 |
+
+Contra a segunda referência, `geocodificarLinha` diverge em 2,8% e 6,0%. A comparação o favorece, porque ele usa o próprio motor de referência e a lista escolhe de outro jeito entre ruas de mesmo nome, mas não há coordenada para dizer quem acerta.
 
 **Lista de opções.** 1.200 endereços de outra parte da amostra, com os campos perfeitos mas sem bairro e sem CEP. Em 976 a rua e o bairro completos existem no índice, e o ponto do endereço completo é a referência (até 300 m):
 
@@ -73,7 +100,8 @@ O modelo sozinho piorava muito as formas comuns no ajuste (9,0% contra 1,5% das 
 
 - **Não é texto de gente.** As frases de teste e a gramática de treino foram escritas pelo mesmo autor. O acerto com usuários reais deve ser menor, e não se sabe quanto.
 - **A referência é a leitura perfeita, não o lugar real.** O CNPJ não tem coordenada. O erro do motor e do CNEFE continua valendo por cima destes números (ver [VALIDACAO.md](VALIDACAO.md)).
-- **Ponto de referência é ignorado.** "Perto do hospital" não ajuda, porque o índice não tem estabelecimentos. "Esquina com a rua Y" também não é usada.
+- **Ponto de referência não ajuda.** "Perto do hospital" só volta em `ignorado`, porque o índice não tem estabelecimentos.
+- **Esquina depende do nome das duas ruas.** Se uma delas não existe no índice com aquele nome (26% da amostra), o ponto sai como se a esquina não tivesse sido escrita. Texto com três ruas usa só as duas primeiras.
 - **Sem cidade não há busca.** Se quem chama não passar `municipio`, a resposta é `falta: "cidade"`.
 - Cada cidade candidata é um download. `buscarEndereco` consulta até 5 por frase.
 
