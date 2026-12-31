@@ -4,8 +4,12 @@
   "description": "Geocodificação de endereços brasileiros a partir do CNEFE (IBGE), sem servidor e sem chave de API.",
   "keywords": ["geocodificacao", "geocoding", "endereco", "cnefe", "ibge", "brasil", "quadra", "lote"],
   "type": "module",
-  "exports": "./src/index.js",
-  "files": ["src/", "DADOS.md"],
+  "exports": {
+    ".": "./src/index.js",
+    "./linguagem": "./src/interprete.js",
+    "./modelo/linguagem.json": "./modelo/linguagem.json"
+  },
+  "files": ["src/", "modelo/", "DADOS.md"],
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\""

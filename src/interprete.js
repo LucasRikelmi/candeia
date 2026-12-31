@@ -1,0 +1,171 @@
+// Lê endereço em frase comum ("moro na rua 8, número 120, perto da igreja, lá em Goiânia") com um
+// rotulador de palavras pequeno: soma de pesos de uma tabela e Viterbi, em JavaScript puro.
+//
+// O modelo só diz que palavras são rua, número, complemento, bairro, cidade e UF. Ele não conhece
+// endereço nenhum e não devolve coordenada: quem acha a rua e as opções é o índice (ver opcoes.js).
+import { normalizeBase, TIPOS_VIA, SIGLAS_UF } from "./normalizar.js";
+import { separarLinha, geocodificarLinha, LINHA_MAX, MAX_HOMONIMOS } from "./linha.js";
+import { listarOpcoes } from "./opcoes.js";
+
+export const ROTULOS = ["O", "R", "N", "K", "B", "C", "U"]; // fora, rua, número, complemento, bairro, cidade, UF
+const L = ROTULOS.length;
+const UFS = new Set(SIGLAS_UF);
+const ESTADOS = new Map(Object.entries({ acre: "ac", alagoas: "al", amazonas: "am", amapa: "ap", bahia: "ba", ceara: "ce", "distrito federal": "df",
+  "espirito santo": "es", goias: "go", maranhao: "ma", "minas gerais": "mg", minas: "mg", "mato grosso do sul": "ms", "mato grosso": "mt", para: "pa",
+  paraiba: "pb", pernambuco: "pe", piaui: "pi", parana: "pr", "rio de janeiro": "rj", "rio grande do norte": "rn", rondonia: "ro", roraima: "rr",
+  "rio grande do sul": "rs", "santa catarina": "sc", sergipe: "se", "sao paulo": "sp", tocantins: "to" }));
+const APELIDOS = new Map(Object.entries({ floripa: "florianopolis", sampa: "sao paulo", bh: "belo horizonte", beaga: "belo horizonte",
+  poa: "porto alegre", jampa: "joao pessoa", bsb: "brasilia", "sao luis do maranhao": "sao luis" }));
+const ABREV_TIPO = new Set(["r", "av", "tv", "al", "rod", "est", "pca", "trav", "br"]);
+const TIPO_CLARO = new Set(["rua", "avenida", "travessa", "alameda", "praca", "rodovia", "estrada", "viela", "beco", "ladeira", "largo"]);
+
+// Texto → { t: palavras, p: pontuação antes de cada uma, cep }.
+export function palavras(texto) {
+  let cep = "";
+  const s = String(texto ?? "").slice(0, LINHA_MAX).replace(/\b(\d{2})\.?(\d{3})-?(\d{3})\b/, (_, a, b, c) => { cep = a + b + c; return " ; "; })
+    .replace(/\bs\s*\/\s*n\b[ºo°]?/gi, " sn ").replace(/(^|[^\d.,])(\d{1,3})\.(\d{3})(?![\d.])/g, "$1$2$3")
+    .replace(/(\p{L}{3,})(\d)/gu, "$1 $2").replace(/(\d)(\p{L}{3,})/gu, "$1 $2").replace(/\bn[º°]/gi, " n ").replace(/(\d)[ºª°]/g, "$1");
+  const t = [], p = [];
+  let pont = "^";
+  for (const m of s.matchAll(/[\p{L}\p{M}\d]+|[,;:.?!|()/-]|\s-\s/gu)) {
+    const x = normalizeBase(m[0]);
+    if (x && x !== "-" && x !== "/") { t.push(x); p.push(pont); pont = ""; } else pont = /[/-]/.test(m[0]) && !pont ? "-" : pont || ",";
+  }
+  return { t, p, cep };
+}
+
+const forma = (x) => (/^\d+$/.test(x) ? "9".repeat(Math.min(x.length, 5)) : /\d/.test(x) ? "a9" : x.length === 1 ? "x" : "a");
+function hash(s, mascara) { // FNV-1a
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h ^ (h >>> 15)) & mascara;
+}
+
+// Pistas de cada palavra. `municipios` (de prepararMunicipios) marca nomes que são de município.
+export function pistas({ t, p }, municipios, mascara) {
+  const n = t.length, cid = new Array(n).fill(""), est = new Array(n).fill("");
+  for (let i = 0; i < n; i++) {
+    for (let k = Math.min(municipios?.max || 0, n - i); k >= 1; k--) {
+      const nome = t.slice(i, i + k).join(" ");
+      if (!municipios.porNome.has(nome) && !APELIDOS.has(nome)) continue;
+      for (let j = i; j < i + k; j++) if (!cid[j]) cid[j] = (j === i ? "B" : "I") + Math.min(k, 3) + (i + k === n ? "F" : "");
+      break;
+    }
+    for (let k = Math.min(4, n - i); k >= 1; k--) if (ESTADOS.has(t.slice(i, i + k).join(" "))) { for (let j = i; j < i + k; j++) est[j] ||= "e" + k; break; }
+    if (UFS.has(t[i]) && !est[i]) est[i] = i === n - 1 ? "UF" : "u";
+  }
+  const w = (i) => (i < 0 ? "<" : i >= n ? ">" : /^\d+$/.test(t[i]) ? forma(t[i]) : t[i]);
+  const tipo = (i) => (i >= 0 && i < n ? (TIPO_CLARO.has(t[i]) ? "T" : ABREV_TIPO.has(t[i]) ? "t" : TIPOS_VIA.has(t[i]) ? "v" : "") : "");
+  let desdeTipo = 9, desdePont = 0;
+  return t.map((x, i) => {
+    desdeTipo = tipo(i) === "T" || tipo(i) === "t" ? 0 : Math.min(desdeTipo + 1, 9);
+    desdePont = p[i] ? 0 : Math.min(desdePont + 1, 6);
+    const pp = p[i] ? "|" : "", pn = i + 1 < n && p[i + 1] ? "|" : i + 1 === n ? "$" : "", f = forma(x), pt = p[i + 1] || "";
+    const l = ["0" + w(i), "f" + f + pp + pn, "-" + w(i - 1) + pp, "+" + w(i + 1) + pn, "=" + w(i - 2) + " " + w(i - 1), "#" + w(i + 1) + " " + w(i + 2),
+      "a" + w(i - 1) + pp + w(i), "d" + w(i) + pn + w(i + 1), "s" + x.slice(-3), "p" + x.slice(0, 3), "c" + cid[i] + pp + pn, "e" + est[i] + pp,
+      "C" + cid[i] + w(i - 1), "D" + cid[i] + (est[i + 1] || "") + (cid[i + 1] || "-"), "T" + desdeTipo + f, "P" + desdePont + pp + tipo(i), "Q" + tipo(i - 1) + tipo(i) + tipo(i + 1),
+      "F" + Math.min(n - 1 - i, 3) + cid[i] + est[i], "I" + Math.min(i, 3) + f, "g" + forma(t[i - 1] || "") + f + forma(t[i + 1] || ""), "-2" + w(i - 2), "+2" + w(i + 2), "v" + pt + f];
+    return l.map((s) => hash(s, mascara) * L);
+  });
+}
+
+// modelo: { mascara, pesos: Int8Array | Float32Array, trans: (L+1)×L }. Devolve as `k` melhores leituras,
+// da mais provável para a menos: [{ r: [rótulo de cada palavra], nota }].
+export function leituras(fs, { pesos, trans }, k = 1) {
+  const n = fs.length, passos = [];
+  if (!n) return [];
+  let ant = null; // ant[r] = [[nota, r anterior, posição na lista dele], ...] em ordem decrescente
+  for (let i = 0; i < n; i++) {
+    const atual = [];
+    for (let r = 0; r < L; r++) {
+      let e = 0;
+      for (const b of fs[i]) e += pesos[b + r];
+      if (!i) { atual.push([[e + trans[L * L + r], -1, 0]]); continue; }
+      const l = [];
+      for (let q = 0; q < L; q++) for (let j = 0; j < ant[q].length; j++) {
+        const v = ant[q][j][0] + trans[q * L + r] + e;
+        if (l.length < k || v > l[l.length - 1][0]) { l.push([v, q, j]); l.sort((a, b) => b[0] - a[0]); if (l.length > k) l.pop(); }
+      }
+      atual.push(l);
+    }
+    passos.push(atual); ant = atual;
+  }
+  return ant.flatMap((l, r) => l.map((x, j) => [x[0], r, j])).sort((a, b) => b[0] - a[0]).slice(0, k).map(([nota, r, j]) => {
+    const out = new Array(n);
+    for (let i = n - 1; i >= 0; i--) { out[i] = r; [, r, j] = passos[i][r][j]; }
+    return { r: out, nota };
+  });
+}
+export const rotular = (fs, modelo) => leituras(fs, modelo)[0]?.r ?? [];
+
+// Pesos publicados como texto base64 (ver bench/linguagem_natural/treinar.mjs).
+export function carregarModelo({ mascara, escala, trans, pesos }) {
+  const b = atob(pesos), a = new Int8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return { mascara, escala, trans, pesos: a };
+}
+
+function campos(s, r, municipios) {
+  const trechos = {};
+  for (let i = 0; i < r.length;) {
+    let j = i;
+    while (j < r.length && r[j] === r[i]) j++;
+    (trechos[ROTULOS[r[i]]] ??= []).push(s.t.slice(i, j));
+    i = j;
+  }
+  // Trechos repetidos do mesmo rótulo: vale o mais longo (o primeiro, no empate).
+  const um = (k) => (trechos[k] || []).reduce((a, b) => (b.length > a.length ? b : a), []).join(" ");
+  let numero = (trechos.N || [[]])[0].filter((x) => /^\d/.test(x) || x === "sn").join(" ");
+  if (!numero && /\bsem numero\b/.test(s.t.join(" "))) numero = "sn";
+  const cidade = APELIDOS.get(um("C")) || um("C"), ufEscrita = um("U"), uf = ESTADOS.get(ufEscrita) || (UFS.has(ufEscrita) ? ufEscrita : "");
+  const c = municipios && cidade ? separarLinha(`${cidade}${uf ? " " + uf : ""}`, { municipios }) : null;
+  return { rua: um("R"), numero, complemento: (trechos.K || []).map((x) => x.join(" ")).join(" "), bairro: um("B"), cidade, uf, cep: s.cep,
+    municipios: c ? c.municipios : [], evidenciaMunicipio: c ? c.evidenciaMunicipio : null };
+}
+
+// Frase → campos, da leitura mais provável. Com `k` > 1, as k leituras distintas em `leituras`.
+export function interpretar(texto, modelo, { municipios = null, k = 1 } = {}) {
+  const s = palavras(texto), ls = leituras(pistas(s, municipios, modelo.mascara), modelo, k);
+  if (!ls.length) return { rua: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "", cep: s.cep, municipios: [], evidenciaMunicipio: null, leituras: [] };
+  const vistos = new Set(), todas = [];
+  for (const l of ls) {
+    const c = campos(s, l.r, municipios), chave = [c.rua, c.numero, c.bairro, c.cidade, c.uf].join("|");
+    if (!vistos.has(chave)) { vistos.add(chave); todas.push({ ...c, perda: (ls[0].nota - l.nota) / modelo.escala }); }
+  }
+  return { ...todas[0], leituras: todas };
+}
+
+export const LEITURAS = 12;
+export const MAX_CIDADES = 3; // cidades diferentes consultadas por frase: cada uma é um download
+const PESO_PERDA = 0.15, BONUS_REGRA = 0.1;
+
+// Frase → opções de endereço. As regras de linha.js e o modelo propõem leituras e o índice confirma:
+// ganha a que acha a cidade, a rua e o bairro escritos. As regras acertam mais no endereço escrito do
+// jeito comum, o modelo na frase corrida. `municipio` (código do IBGE) vale para texto sem cidade.
+export async function buscarEndereco(geo, texto, { modelo, municipios, municipio = null, max } = {}) {
+  const lidas = interpretar(texto, modelo, { municipios, k: LEITURAS }).leituras, dado = municipio != null ? String(municipio) : null;
+  const g = await geocodificarLinha(geo, texto, { municipios, municipio: dado }), abertas = new Set(g.municipios.slice(0, MAX_HOMONIMOS));
+  const candidatas = [];
+  if (g.municipioConfirmado) {
+    const cods = dado || g.evidenciaMunicipio === "uf" ? [g.municipio] : [g.municipio, ...g.municipios.filter((x) => x !== g.municipio)].slice(0, MAX_CIDADES);
+    candidatas.push({ rua: g.rua, numero: g.numero, complemento: g.complemento, bairro: g.bairro, cep: g.cep, municipios: cods, evidenciaMunicipio: g.evidenciaMunicipio, perda: 0, regra: true });
+  }
+  for (const c of lidas) {
+    if (c.rua && c.municipios.length && !(dado && c.evidenciaMunicipio !== "uf")) candidatas.push({ ...c, municipios: c.municipios.slice(0, c.uf ? 2 : MAX_CIDADES) });
+    // Quem chama já sabe a cidade: nome de município sem UF no texto costuma ser bairro.
+    else if (c.rua && dado) candidatas.push({ ...c, bairro: c.bairro || c.cidade, cidade: "", municipios: [dado], evidenciaMunicipio: "informado" });
+  }
+  let melhor = null;
+  for (const c of candidatas) {
+    const novas = c.municipios.filter((x) => !abertas.has(x));
+    if (novas.length && abertas.size && abertas.size + novas.length > MAX_CIDADES + 2) continue;
+    novas.forEach((x) => abertas.add(x));
+    const r = await listarOpcoes(geo, c, { municipios: c.municipios, max }), o = r.opcoes[0];
+    const nota = ({ uf: 0.6, informado: 0.6, nome: 0.4 }[c.evidenciaMunicipio] || 0) + (c.regra ? BONUS_REGRA : 0) - c.perda * PESO_PERDA +
+      (o ? o.viaScore + (o.bairroConfere ? 0.3 : c.bairro ? -0.1 : 0) + (o.numeroConfere ? 0.1 : 0) + (o.cepConfere ? 0.1 : 0) : -0.5) + (c.numero ? 0.05 : 0);
+    if (!melhor || nota > melhor.nota) melhor = { nota, c, r };
+  }
+  const { rua = "", numero = "", complemento = "", bairro = "", cidade = "", uf = "", cep = "", municipios: cods = [] } = melhor?.c || lidas[0] || {};
+  return { campos: { rua, numero, complemento, bairro, cidade, uf, cep, municipios: cods }, leitura: melhor ? (melhor.c.regra ? "regras" : "modelo") : null,
+    ...(melhor?.r || await listarOpcoes(geo, { rua }, { municipios: [] })) };
+}
