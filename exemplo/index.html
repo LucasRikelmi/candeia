@@ -12,8 +12,8 @@
 <meta property="og:url" content="https://candeia.lucasrikelmi.dev/exemplo/">
 <meta property="og:title" content="Candeia | Demonstração do geocodificador">
 <meta property="og:description" content="Geocodificação de endereços brasileiros a partir do CNEFE 2022, rodando inteira no navegador.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fa" data-default="#f7f8fa">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e12" data-default="#0b0e12">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbe7b4" data-default="#fbe7b4">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2b1d4e" data-default="#2b1d4e">
 <script>
   // Tema escolhido no portfólio (cookie do domínio lucasrikelmi.dev), aplicado antes da primeira pintura.
   (function () {
@@ -23,8 +23,7 @@
   })();
 </script>
 <link rel="icon" href="../pipeline/pagina/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="../pipeline/pagina/fontes/instrument-serif-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="../pipeline/pagina/fontes/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://dados.lucasrikelmi.dev" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
@@ -44,15 +43,29 @@
 </nav>
 
 <header class="wrap cabeca">
-  <p class="mono">Demonstração · CNEFE 2022</p>
-  <h1>Candeia, no seu <em>navegador</em></h1>
-  <p class="lede">Digite um endereço brasileiro e veja onde ele cai no mapa. A busca roda aqui mesmo: <strong>o texto do endereço não é enviado a nenhum servidor</strong>, só o arquivo da cidade é baixado.</p>
+  <div>
+    <h1>Candeia, no seu navegador</h1>
+    <p class="lede">Digite um endereço brasileiro e veja onde ele cai no mapa. A busca roda aqui mesmo: <strong>o texto do endereço não é enviado a nenhum servidor</strong>, só o arquivo da cidade é baixado.</p>
+  </div>
+  <svg class="papel-mapa" viewBox="0 0 430 270" aria-hidden="true">
+    <path class="sombra" d="M18 38 150 18 288 38 422 18V242L288 262 150 242 18 262Z"/>
+    <g class="aba esq"><path fill="#e4dafb" d="M8 28 142 8V232L8 252Z"/><path fill="#bfe3d0" d="M24 160 84 151V214L24 223Z"/>
+      <path fill="none" stroke="#fdfcff" stroke-width="13" d="M8 92 142 72M102 14V238M8 140 142 120M48 22V146"/></g>
+    <g><path fill="#d9ccf8" d="M142 8 280 28V252L142 232Z"/>
+      <path fill="none" stroke="#fdfcff" stroke-width="13" d="M142 72 280 92M190 15V239M142 160 280 180M238 88V246"/><circle cx="190" cy="122" r="25" fill="#bfe3d0" stroke="#fdfcff" stroke-width="13"/></g>
+    <g class="aba dir"><path fill="#e4dafb" d="M280 28 414 8V232L280 252Z"/><path fill="#c3b0f0" d="M368 128 400 123V170L368 175Z"/>
+      <path fill="none" stroke="#fdfcff" stroke-width="13" d="M280 92 414 72M280 180 414 160M346 18V242"/></g>
+    <path class="rota" pathLength="1" fill="none" stroke="#6436cc" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" d="M48 86 142 72 238 86V174L280 180 346 170V118"/>
+    <circle class="chao" style="animation-delay:.6s" cx="48" cy="86" r="8" fill="#1d1533"/>
+    <ellipse class="chao" cx="346" cy="118" rx="13" ry="5" fill="rgb(40 20 90 / .3)"/>
+    <g class="pino"><path fill="#ffc02e" stroke="#1d1533" stroke-width="4" stroke-linejoin="round" d="M346 116C330 92 318 80 318 64A28 28 0 0 1 374 64C374 80 362 92 346 116Z"/><circle cx="346" cy="64" r="10" fill="#1d1533"/></g>
+  </svg>
 </header>
 
 <main class="wrap palco">
 
   <section class="painel" id="consulta" aria-labelledby="t-consulta">
-    <h2 id="t-consulta" class="mono">Consulta</h2>
+    <h2 id="t-consulta">Consulta</h2>
     <form id="f" autocomplete="off" novalidate>
       <div class="campo combo">
         <label for="cidade">Cidade</label>
@@ -82,7 +95,7 @@
     </form>
 
     <div class="exemplos">
-      <p class="mono" id="t-exemplos">Experimente</p>
+      <p class="rotulo" id="t-exemplos">Experimente</p>
       <div class="chips" role="group" aria-labelledby="t-exemplos">
         <button class="chip" type="button" data-cidade="Goiânia - GO" data-endereco="Rua 8, Qd 21 Lt 4">Quadra e lote</button>
         <button class="chip" type="button" data-cidade="Goiânia - GO" data-endereco="Avenida Goiás, 400" data-bairro="Setor Central">Número de porta</button>
@@ -93,12 +106,12 @@
   </section>
 
   <section class="resultado" aria-labelledby="t-res">
-    <h2 id="t-res" class="mono">Resultado</h2>
+    <h2 id="t-res">Resultado</h2>
     <div id="res" aria-live="polite">
       <p class="vazio">O ponto, a margem de erro e o que foi baixado aparecem aqui depois da primeira consulta.</p>
     </div>
     <div id="hist-bloco" hidden>
-      <h3 class="mono">Consultas desta sessão</h3>
+      <h3 class="rotulo">Consultas desta sessão</h3>
       <ul id="hist"></ul>
     </div>
   </section>
@@ -146,7 +159,7 @@
 </div>
 
 <footer>
-  <div class="wrap rodape mono">
+  <div class="wrap rodape">
     <span>Candeia, por <a href="https://lucasrikelmi.dev/">Lucas Rikelmi</a></span>
     <span>Dados: IBGE, CNEFE, Censo 2022 · Índice: CC BY 4.0</span>
     <span><a href="https://github.com/LucasRikelmi/candeia/issues">Relatar um problema</a></span>

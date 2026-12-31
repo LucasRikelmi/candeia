@@ -18,7 +18,7 @@ test("exemplo: todo arquivo local citado no HTML e no CSS existe", () => {
     ...locais(css, /url\("([^"]+)"\)/g),
     ...locais(js, /from "([^"]+)"/g),
   ];
-  assert.ok(refs.length >= 8, `esperava achar as referências locais, achei ${refs.length}`);
+  assert.ok(refs.length >= 6, `esperava achar as referências locais, achei ${refs.length}`);
   for (const r of refs) assert.ok(existsSync(join(PASTA, r)), `exemplo/ cita ${r}, que não existe`);
 });
 
