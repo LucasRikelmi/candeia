@@ -1,6 +1,6 @@
 # Frase comum e opções de endereço
 
-Dois recursos opcionais, medidos em 2026-12-31 sobre a versão 1.3.2. O motor e `geocodificarLinha` não mudaram.
+Dois recursos opcionais, disponíveis a partir da v1.4.0 e medidos em 2026-12-31 sobre a versão 1.3.2. O motor e `geocodificarLinha` não mudaram.
 
 - **`listarOpcoes`** (`src/opcoes.js`, sem modelo): quando o endereço escrito serve para mais de um lugar, devolve os lugares em vez de escolher um.
 - **`buscarEndereco`** (`src/interprete.js`, com modelo): lê uma frase comum e entrega as opções.
@@ -112,7 +112,8 @@ Contra a segunda referência, `geocodificarLinha` diverge em 2,8% e 6,0%. A comp
 - **A referência é a leitura perfeita, não o lugar real.** O CNPJ não tem coordenada. O erro do motor e do CNEFE continua valendo por cima destes números (ver [VALIDACAO.md](VALIDACAO.md)).
 - **Ponto de referência não ajuda.** "Perto do hospital" só volta em `ignorado`, porque o índice não tem estabelecimentos.
 - **Esquina depende do nome das duas ruas.** Se uma delas não existe no índice com aquele nome (26% da amostra), o ponto sai como se a esquina não tivesse sido escrita. Texto com três ruas usa só as duas primeiras.
-- **Sem cidade não há busca.** Se quem chama não passar `municipio`, a resposta é `falta: "cidade"`.
+- **Sem cidade não há busca.** Se quem chama não passar `municipio`, a resposta é `falta: "cidade"`. Mas nome de rua que também é nome de cidade engana: "rua das flores", sem cidade, é lido como uma rua em Flores/PE e volta com `perguntar: false`. Se a tela já sabe a cidade, passe `municipio`; se não sabe, mostre a cidade lida para a pessoa conferir.
+- **Município criado depois de 2022** (Boa Esperança do Norte/MT, 5101837) não está no índice, e a busca que cai nele termina em erro. Tire-o da lista de municípios ou trate o erro.
 - Cada cidade candidata é um download. `buscarEndereco` consulta até 5 por frase.
 
 ## Repetir

@@ -2,7 +2,7 @@
 
 Geocodificação de endereços brasileiros que roda no seu próprio código, sem servidor, sem chave de API e sem custo por consulta.
 
-> **Status: v1.3.2.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da v1.3.2. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A v1.3.2 traz posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor): **confira essa seção antes de atualizar.**
+> **Status: v1.4.0.** O motor, o índice das 27 UFs e o loader funcionam. O índice está publicado em `https://dados.lucasrikelmi.dev/cnefe2022/v1/` (Cloudflare Pages, CC BY 4.0, ver [DADOS.md](DADOS.md)). Instalação pelo npm (ver [Uso](#uso)). Os números de acurácia vêm de um benchmark sintético sobre o próprio CNEFE (132 municípios, 19.800 endereços), descrito em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), e foram conferidos numa amostra nova de 104 municípios que nunca entraram no ajuste. A v1.3.0 amplia o [motor híbrido](#motor-híbrido) com grafias equivalentes do nome da via e complemento sem vírgula; os números de acurácia foram remedidos com o motor da v1.3.2. **Todos eles usam o próprio CNEFE como gabarito e são otimistas:** com coordenadas de outras fontes, o acerto é bem menor (ver [Medição com coordenadas de fora do CNEFE](#medição-com-coordenadas-de-fora-do-cnefe)). Um benchmark de regressão roda no CI a cada PR. A v1.3.2 traz posição do número pelos vizinhos, `geocodificarLinha` e [`raio` e `confianca` recalibrados](#mudança-de-comportamento-em-raio-confianca-e-cor): **confira essa seção antes de atualizar de uma versão anterior a ela.** A v1.4.0 deixa de ler "Casa 20" como lote 20 fora do DF e traz, como opção, [busca por frase e lista de endereços possíveis](#frase-comum-e-mais-de-um-endereço-possível).
 
 ## O problema
 
@@ -33,7 +33,7 @@ npm install candeia
 No navegador, direto de um CDN:
 
 ```js
-import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.3.1/src/index.js";
+import { criarGeocodificador } from "https://cdn.jsdelivr.net/npm/candeia@1.4.0/src/index.js";
 ```
 
 ```js
@@ -72,11 +72,11 @@ const r = await geocodificarLinha(geo, "rua 8 120 centro goiania go", { municipi
 // `resultado` é a mesma resposta de geo.geocodificar.
 ```
 
-Se o texto não traz a UF e a rua não existe na cidade lida, `resultado` vem `null` e `municipios` traz os palpites: pergunte a cidade e chame de novo com `{ municipio: "5208707" }`. Vários municípios em `municipios` são homônimos. A separação faz várias consultas ao motor por endereço e, com homônimos, baixa até três municípios. Medição e limites em [docs/LINHA_UNICA.md](docs/LINHA_UNICA.md): o teste usa texto sintético, não digitado por gente.
+Se o texto não traz a UF e a rua não existe na cidade lida, `resultado` vem `null` e `municipios` traz os palpites: pergunte a cidade e chame de novo com `{ municipio: "5208707" }`. O índice é de 2022: município criado depois (Boa Esperança do Norte/MT, 5101837) não está nele, e a consulta que cai nele termina em erro. Tire-o da lista ou trate o erro. Vários municípios em `municipios` são homônimos. A separação faz várias consultas ao motor por endereço e, com homônimos, baixa até três municípios. Medição e limites em [docs/LINHA_UNICA.md](docs/LINHA_UNICA.md): o teste usa texto sintético, não digitado por gente.
 
 ### Frase comum e mais de um endereço possível
 
-`listarOpcoes` devolve todos os lugares que servem para o que foi escrito ("Rua 8" em Goiânia são dezenas), e diz se falta o bairro ou a cidade. `buscarEndereco`, em `candeia/linguagem`, faz o mesmo a partir de uma frase ("moro na rua 8, lá em Goiânia"), com um modelo de 306 KB que roda no navegador. O modelo só separa os campos; as opções saem do índice. "Rua X esquina com rua Y" dá o ponto da esquina, e referência que não serve à busca ("perto do hospital") volta em `ignorado`. Uso, medição e limites em [docs/LINGUAGEM_NATURAL.md](docs/LINGUAGEM_NATURAL.md): as frases de teste não foram digitadas por usuários.
+A partir da v1.4.0. `listarOpcoes` devolve todos os lugares que servem para o que foi escrito ("Rua 8" em Goiânia são dezenas), e diz se falta o bairro ou a cidade. `buscarEndereco`, em `candeia/linguagem`, faz o mesmo a partir de uma frase ("moro na rua 8, lá em Goiânia"), com um modelo de 306 KB que roda no navegador. O modelo só separa os campos; as opções saem do índice. "Rua X esquina com rua Y" dá o ponto da esquina, e referência que não serve à busca ("perto do hospital") volta em `ignorado`. Uso, medição e limites em [docs/LINGUAGEM_NATURAL.md](docs/LINGUAGEM_NATURAL.md): as frases de teste não foram digitadas por usuários.
 
 Município pequeno é um arquivo só. Município grande baixa o índice de vias e só a fatia da via pedida: no benchmark, uma consulta fria em São Paulo baixa ~1,3 MB e a seguinte na mesma via não baixa nada. O loader confere o sha256 de cada arquivo contra o manifesto. A página `exemplo/index.html` mostra o uso no navegador, com o endereço em campos ou numa frase (`exemplo/#frase`). Fora do navegador, passe um `fetch` com `User-Agent` próprio, por exemplo `criarGeocodificador({ base, fetch: (u) => fetch(u, { headers: { "User-Agent": "meu-sistema/1.0" } }) })`: a Cloudflare barra assinaturas genéricas de cliente, como a do Python (ver [docs/PUBLICACAO.md](docs/PUBLICACAO.md)).
 
@@ -103,7 +103,7 @@ O índice guarda o nome da via como o CNEFE grava. O próprio CNEFE às vezes gr
 Cinco mudanças acompanham a busca:
 
 - **"S/N" escrito na consulta** ("S/N", "SN" ou "sem número" no fim): o ponto sai só dos endereços sem número da via, que costumam ficar em outro trecho. Sem o "S/N" escrito, nada muda, porque não dá para separar endereço sem número de número esquecido.
-- **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta e sem lote: o 20 sai em `casa` e não muda o ponto, porque no CNEFE a numeração das casas não acompanha a da rua nem a dos lotes. A exceção são os endereços de quadra do DF ("QNN 25 Conjunto B Casa 47"), em que a casa costuma ser o lote. Se 20 for o número da rua, escreva "Rua X, 20".
+- **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta e sem lote: o 20 sai em `casa` e não muda o ponto, porque no CNEFE a numeração das casas não acompanha a da rua nem a dos lotes. A exceção são os endereços de quadra do DF ("QNN 25 Conjunto B Casa 47"), em que a casa costuma ser o lote. Se 20 for o número da rua, escreva "Rua X, 20". Até a v1.3.2, "Casa 20" podia virar o lote 20.
 - **Rodovia sem a palavra "Rodovia"** (v1.3.1): "BR 060" procura a rodovia, não a Rua 60. Se a BR ou a rodovia do próprio estado não está no índice do município, a rua de mesmo número não serve de substituta.
 - **Km de rodovia** (v1.3.0): "BR 999 KM 19" traz o km em `km`, não em `numero`. O km só aproxima o trecho, não confirma o endereço, e o `raio` é o da via toda.
 - **Raio do ponto da rua 15% maior** (v1.2.0). Substituído depois pela [calibração com referência independente](#mudança-de-comportamento-em-raio-confianca-e-cor).
