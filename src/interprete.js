@@ -6,6 +6,7 @@
 import { normalizeBase, TIPOS_VIA, SIGLAS_UF } from "./normalizar.js";
 import { separarLinha, geocodificarLinha, LINHA_MAX, MAX_HOMONIMOS } from "./linha.js";
 import { listarOpcoes } from "./opcoes.js";
+import { acharEsquina } from "./esquina.js";
 
 export const ROTULOS = ["O", "R", "N", "K", "B", "C", "U"]; // fora, rua, número, complemento, bairro, cidade, UF
 const L = ROTULOS.length;
@@ -139,10 +140,77 @@ export const LEITURAS = 12;
 export const MAX_CIDADES = 3; // cidades diferentes consultadas por frase: cada uma é um download
 const PESO_PERDA = 0.15, BONUS_REGRA = 0.1;
 
-// Frase → opções de endereço. As regras de linha.js e o modelo propõem leituras e o índice confirma:
+const CRUS = /[\p{L}\p{M}\d]+/gu;
+const crus = (texto) => [...String(texto ?? "").matchAll(CRUS)].map((m) => ({ x: normalizeBase(m[0]), i: m.index, f: m.index + m[0].length }));
+const RE_FIM = /[,;:.?!|()\n]|\s[-–]\s/;
+const PARA = new Set(["em", "no", "na", "nos", "nas", "la", "aqui"]); // "... com a rua 9 em Goiânia", "... no Setor Sul"
+
+// Texto depois de "esquina com" → { rua, resto }: a segunda rua vai até a pontuação, até "em"/"no" ou
+// até onde o modelo já lê bairro ou cidade.
+function cortarOutraRua(depois, modelo, municipios) {
+  // "Av. Dr. Albeny": ponto de abreviatura não encerra o nome.
+  const pont = RE_FIM.exec(depois.replace(/(?<![\p{L}\d])(\p{L}{1,4})\./gu, "$1 ")), ate = pont ? pont.index : depois.length;
+  const t = crus(depois.slice(0, ate)), s = palavras(depois.slice(0, ate));
+  let n = t.findIndex((w, i) => i > 0 && PARA.has(w.x));
+  if (n < 0) n = t.length;
+  if (s.t.length === t.length) {
+    const r = rotular(pistas(palavras(depois), municipios, modelo.mascara), modelo).slice(0, t.length).map((k) => ROTULOS[k]);
+    const j = r.findIndex((k, i) => i > 0 && (("BCU".includes(k) && k !== r[0]) ||
+      ("NK".includes(k) && r[i - 1] === "R" && (s.t[i] === "sn" || (/^[a-z]{4,}$/.test(s.t[i - 1]) && !TIPOS_VIA.has(s.t[i - 1])))))); // "Linha 21" é nome
+    if (j > 0) n = Math.min(n, j);
+  }
+  const fim = n ? t[n - 1].f : 0;
+  return { rua: depois.slice(0, fim).trim(), resto: depois.slice(fim) };
+}
+
+const REFERENCIA = "(?:(?:bem|logo|quase|ali|fica)\\s+)*(?:(?:perto|pr[oó]xim[oa]s?|prox\\.?|ao lado|do lado|(?:em|na) frente|defronte|vizinh[oa])\\s+(?:d[aeo]s?|[aà]o?s?)|(?:atr[aá]s|antes|depois|em cima|ao fundo|nos fundos)\\s+d[aeo]s?)\\s+";
+// Trechos de ponto de referência ("perto do hospital"), como foram escritos. Param na pontuação ou
+// onde começa um campo que foi usado (rua, bairro que conferiu, cidade).
+function referencias(texto, c) {
+  const s = String(texto ?? ""), usados = [c.rua, c.bairro, c.cidade].map((v) => crus(v).map((w) => w.x)).filter((v) => v.length), out = [];
+  const re = new RegExp(`(?<![\\p{L}\\d])${REFERENCIA}`, "giu");
+  for (let m; (m = re.exec(s));) {
+    const pont = RE_FIM.exec(s.slice(re.lastIndex)), ate = pont ? re.lastIndex + pont.index : s.length;
+    const t = crus(s.slice(re.lastIndex, ate));
+    let n = Math.min(t.length, 6);
+    for (let i = 0; i < n; i++) if ((i > 0 && PARA.has(t[i].x)) || usados.some((u) => u.every((w, j) => t[i + j]?.x === w))) n = i;
+    while (n && /^(?:d[aeo]s?|e|n|numero|rua|avenida|av|bairro|cidade)$/.test(t[n - 1].x)) n--;
+    if (n) { const fim = re.lastIndex + t[n - 1].f; out.push(s.slice(m.index, fim).trim()); re.lastIndex = fim; }
+  }
+  return out;
+}
+
+// Frase → opções de endereço, com `ignorado`: o que a pessoa escreveu e não entrou na busca.
+//
+// "Rua X esquina com rua Y" é buscado como rua X com `cruzamento`. Se as duas não se encontram no
+// índice, vale a leitura sem a esquina, e ela aparece em `ignorado`.
+export async function buscarEndereco(geo, texto, opcoes = {}) {
+  const esq = acharEsquina(texto);
+  let r = null;
+  if (esq) {
+    const { rua, resto } = cortarOutraRua(esq.depois, opcoes.modelo, opcoes.municipios);
+    if (rua) {
+      r = await buscar(geo, `${esq.antes}, ${resto.replace(/^[\s,;:.)]+/, "")}`, rua, opcoes);
+      if (!r.opcoes[0]?.cruzamentoConfere) {
+        const inteira = await buscar(geo, texto, "", opcoes);
+        if (esq.fraca || inteira._nota > r._nota) r = inteira;
+      }
+      // A primeira rua não existe na cidade e a segunda sim: a que ficou de fora é a primeira.
+      const o = r.opcoes[0], nome = (v) => crus(v).map((w) => w.x).filter((w) => !TIPOS_VIA.has(w)).join(" ");
+      if (!o?.cruzamentoConfere && !esq.fraca) r.fora = o?.rua && nome(o.rua) === nome(rua) ? `esquina com ${esq.antes.trim().split(RE_FIM)[0].trim()}` : `esquina com ${rua}`;
+    }
+  }
+  r ??= await buscar(geo, texto, "", opcoes);
+  const { _nota, fora, ...saida } = r;
+  const ignorado = referencias(texto, { ...saida.campos, bairro: saida.opcoes[0]?.bairroConfere ? saida.campos.bairro : "" });
+  if (fora) ignorado.unshift(fora);
+  return { ...saida, ignorado };
+}
+
+// As regras de linha.js e o modelo propõem leituras e o índice confirma:
 // ganha a que acha a cidade, a rua e o bairro escritos. As regras acertam mais no endereço escrito do
 // jeito comum, o modelo na frase corrida. `municipio` (código do IBGE) vale para texto sem cidade.
-export async function buscarEndereco(geo, texto, { modelo, municipios, municipio = null, max } = {}) {
+async function buscar(geo, texto, cruzamento, { modelo, municipios, municipio = null, max } = {}) {
   const lidas = interpretar(texto, modelo, { municipios, k: LEITURAS }).leituras, dado = municipio != null ? String(municipio) : null;
   const g = await geocodificarLinha(geo, texto, { municipios, municipio: dado }), abertas = new Set(g.municipios.slice(0, MAX_HOMONIMOS));
   const candidatas = [];
@@ -160,12 +228,12 @@ export async function buscarEndereco(geo, texto, { modelo, municipios, municipio
     const novas = c.municipios.filter((x) => !abertas.has(x));
     if (novas.length && abertas.size && abertas.size + novas.length > MAX_CIDADES + 2) continue;
     novas.forEach((x) => abertas.add(x));
-    const r = await listarOpcoes(geo, c, { municipios: c.municipios, max }), o = r.opcoes[0];
+    const r = await listarOpcoes(geo, { ...c, cruzamento }, { municipios: c.municipios, max }), o = r.opcoes[0];
     const nota = ({ uf: 0.6, informado: 0.6, nome: 0.4 }[c.evidenciaMunicipio] || 0) + (c.regra ? BONUS_REGRA : 0) - c.perda * PESO_PERDA +
-      (o ? o.viaScore + (o.bairroConfere ? 0.3 : c.bairro ? -0.1 : 0) + (o.numeroConfere ? 0.1 : 0) + (o.cepConfere ? 0.1 : 0) : -0.5) + (c.numero ? 0.05 : 0);
+      (o ? o.viaScore + (o.bairroConfere ? 0.3 : c.bairro ? -0.1 : 0) + (o.numeroConfere ? 0.1 : 0) + (o.cepConfere ? 0.1 : 0) + (o.cruzamentoConfere ? 0.4 : 0) : -0.5) + (c.numero ? 0.05 : 0);
     if (!melhor || nota > melhor.nota) melhor = { nota, c, r };
   }
   const { rua = "", numero = "", complemento = "", bairro = "", cidade = "", uf = "", cep = "", municipios: cods = [] } = melhor?.c || lidas[0] || {};
-  return { campos: { rua, numero, complemento, bairro, cidade, uf, cep, municipios: cods }, leitura: melhor ? (melhor.c.regra ? "regras" : "modelo") : null,
+  return { campos: { rua, numero, complemento, bairro, cidade, uf, cep, cruzamento, municipios: cods }, _nota: melhor ? melhor.nota : -Infinity, leitura: melhor ? (melhor.c.regra ? "regras" : "modelo") : null,
     ...(melhor?.r || await listarOpcoes(geo, { rua }, { municipios: [] })) };
 }

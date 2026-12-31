@@ -5,13 +5,14 @@
 //   r.perguntar  // true: há mais de um lugar possível
 //   r.bairros    // bairros de todas as opções empatadas, para perguntar quando a lista é longa
 //   r.falta      // o que resolveria a dúvida: "cidade", "bairro", "rua" ou null
-//   r.opcoes     // [{ municipio, rua, bairros, numeroConfere, bairroConfere, cepConfere, coord, raio, ... }]
+//   r.opcoes     // [{ municipio, rua, bairros, numeroConfere, bairroConfere, cepConfere, cruzamentoConfere, coord, raio, ... }]
 import { normalizeBase, ABREV, TIPOS_VIA, ehCodigoRodovia, normalizarPrefixoRodovia } from "./normalizar.js";
 import { extrairEntidades } from "./extrair.js";
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { chaveGrafia } from "./grafia.js";
 import { geocodificar, _canonVia, GATE_EXATO, GATE_FORTE } from "./geocodificar.js";
 import { _haversine } from "./posicionar.js";
+import { encontros, ESQUINA_M, RAIO_ESQUINA } from "./esquina.js";
 
 export const MAX_OPCOES = 6;
 export const MAX_VIAS = 8;          // vias consultadas por município (cada uma pode ser uma fatia baixada)
@@ -101,7 +102,30 @@ function maisComuns(pontos, campo, n = 3) {
   return [...c].sort((a, b) => b[1] - a[1]).slice(0, n).map((x) => x[0]);
 }
 
-// campos: { rua, numero, complemento, bairro, cep }. municipios: códigos do IBGE, do mais provável ao menos.
+// Pontos da segunda rua de uma esquina. O texto pode trazer sobra depois do nome ("botafogo posto
+// shell"), então vale o começo mais longo que existe na cidade. Devolve listas em ordem de confiança: o
+// nome igual e, só para o texto inteiro, os parecidos e incompletos ("Bahia" para "Rua da Bahia").
+async function pontosDaOutraRua(geo, texto, municipio) {
+  const t = String(texto).trim().split(/\s+/).slice(0, 8);
+  for (let k = t.length; k > 0; k--) {
+    if (k === 1 && TIPOS_VIA.has(normalizeBase(t[0]))) break;
+    const { tipo, vias } = await geo.viasPossiveis(t.slice(0, k).join(" "), { municipio, max: k === t.length ? MAX_VIAS : 3 });
+    const iguais = vias.filter((v) => v.nota >= GATE_EXATO);
+    if (k === t.length && !tipo) for (const d of ["da", "do", "de", "dos", "das"]) { // "com a Bahia": a via é "da bahia"
+      iguais.push(...(await geo.viasPossiveis(`Rua ${d} ${t.join(" ")}`, { municipio, max: 1 })).vias.filter((v) => v.nota === 1 && !iguais.some((x) => x.via === v.via)));
+    }
+    if (!iguais.length && k < t.length) continue;
+    const listas = [iguais, k === t.length ? vias.filter((v) => v.nota < GATE_EXATO) : []].filter((l) => l.length).map((l) => {
+      const pontos = l.flatMap((v) => v.pontos), doTipo = tipo ? pontos.filter((p) => p.tp === tipo) : [];
+      return doTipo.length ? doTipo : pontos;
+    });
+    if (listas.length) return listas;
+  }
+  return [];
+}
+
+// campos: { rua, numero, complemento, bairro, cep, cruzamento }. `cruzamento` é a outra rua da esquina;
+// se as duas se encontram no índice, o ponto da opção é o da esquina. municipios: códigos do IBGE, do mais provável ao menos.
 export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPCOES, maxVias = MAX_VIAS } = {}) {
   if (!municipios.length) return { perguntar: true, falta: "cidade", opcoes: [], total: 0 };
   if (!campos.rua) return { perguntar: true, falta: "rua", opcoes: [], total: 0 };
@@ -110,10 +134,28 @@ export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPC
   bairro = bairro.replace(/^(?:lot|loteam) /, "loteamento ").replace(/^res /, "residencial ").replace(/^(?:conj|cj) /, "conjunto ");
   const cep = String(campos.cep || "").replace(/\D/g, "");
   const porta = [campos.numero === "sn" ? "S/N" : campos.numero, campos.complemento].filter(Boolean).join(" ");
+  const comPorta = (rua) => rua + (porta ? ", " + porta : "");
   const todas = [];
   for (const [ordem, cod] of municipios.entries()) {
     const { tipo, vias } = await geo.viasPossiveis(campos.rua, { municipio: cod, max: maxVias });
-    for (const { via, nota, pontos: tudo } of vias) {
+    // Sobrou texto no nome da rua ("rua 01 residencial aquarelle"): o motor sabe tirar. A via que ele
+    // achar entra na lista. Sem número separado, o endereço vai a ele como foi escrito.
+    let doMotor = null;
+    if (!vias.some((v) => v.nota >= GATE_EXATO)) {
+      const r = await geo.geocodificar(comPorta(campos.rua), { municipio: cod, bairro: campos.bairro, cep });
+      if (r.viaKey && r.metodo !== "cep" && !vias.some((v) => v.via === r.viaKey && v.nota >= r.viaScore)) {
+        const v = (await geo.viasPossiveis(r.viaKey, { municipio: cod, max: maxVias })).vias.find((x) => x.via === r.viaKey);
+        if (v) {
+          doMotor = { ...v, nota: Math.min(r.viaScore, GATE_EXATO) }; // sobrou texto: não vale tanto quanto o nome limpo
+          const i = vias.findIndex((x) => x.via === v.via);
+          if (i >= 0) vias.splice(i, 1);
+          vias.unshift(doMotor);
+        }
+      }
+    }
+    const outra = campos.cruzamento ? await pontosDaOutraRua(geo, campos.cruzamento, cod) : [];
+    for (const v of vias) {
+      const { via, nota, pontos: tudo } = v;
       const doTipo = tipo ? tudo.filter((p) => p.tp === tipo) : [];
       const base = doTipo.length ? doTipo : tudo;
       // Rodovia é uma via só, com pontos esparsos: dividir por vazio inventaria "lugares".
@@ -123,25 +165,34 @@ export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPC
         const todosB = maisComuns(pontos, "b", Infinity), escrito = bairro ? todosB.filter((b) => bairroSimilarity(b, bairro) >= GATE_FORTE) : [];
         const bairroConfere = escrito.length > 0, bairros = [...new Set([...escrito, ...todosB])].slice(0, 3); // o escrito vem primeiro
         // O motor só vê os pontos deste lugar, então o ponto e o raio valem "se for este".
-        const r = geocodificar({ codMunicipio: cod, enderecoCru: nome + (porta ? ", " + porta : ""), bairro: bairroConfere ? bairro : "", cepConsulta: cep },
+        const r = geocodificar({ codMunicipio: cod, enderecoCru: comPorta(v === doMotor && !campos.numero ? campos.rua : nome), bairro: bairroConfere ? bairro : "", cepConsulta: cep },
           { [cod]: { [via]: pontos } });
-        if (!r.coord) continue;
-        todas.push({ municipio: cod, rua: nome, bairros, ceps: maisComuns(pontos, "c"),
+        if (!r.coord || (v === doMotor && r.viaKey !== via)) continue;
+        const o = { municipio: cod, rua: nome, bairros, ceps: maisComuns(pontos, "c"),
           viaScore: nota, pontos: pontos.length, coord: r.coord, raio: r.raio, metodo: r.metodo,
           numeroConfere: r.metodo === "numero" || r.metodo === "quadra_lote",
-          bairroConfere,
-          cepConfere: !!cep && pontos.some((p) => p.c === cep), _ordem: ordem });
+          bairroConfere, cruzamentoConfere: false,
+          cepConfere: !!cep && pontos.some((p) => p.c === cep), _ordem: ordem };
+        let esquinas = [];
+        for (const l of outra) if ((esquinas = encontros(pontos, l, ESQUINA_M)).length) break;
+        if (!esquinas.length) { todas.push(o); continue; }
+        for (const e of esquinas) {
+          const perto = pontos.filter((p) => _haversine(p.la, p.lo, e.coord.lat, e.coord.lon) <= MESMO_LUGAR_M * 2), bs = maisComuns(perto, "b");
+          // O número achado no índice é mais exato que a esquina; o resto do motor não é.
+          todas.push(o.numeroConfere ? { ...o, cruzamentoConfere: true } : { ...o, bairros: bs.length ? bs : o.bairros, coord: e.coord, raio: RAIO_ESQUINA, metodo: "cruzamento", cruzamentoConfere: true });
+          if (o.numeroConfere) break;
+        }
       }
     }
   }
   // Rua que não existe no bairro escrito, mas o CEP leva a ele: o motor aponta a região do CEP. Entra
   // como mais uma opção, marcada por `metodo: "cep"`, em vez de sumir.
   if (cep && !todas.some((o) => o.viaScore >= GATE_EXATO && o.bairroConfere)) for (const [ordem, cod] of municipios.entries()) {
-    const r = await geo.geocodificar(campos.rua + (porta ? ", " + porta : ""), { municipio: cod, bairro: campos.bairro, cep });
+    const r = await geo.geocodificar(comPorta(campos.rua), { municipio: cod, bairro: campos.bairro, cep });
     if (r.metodo === "cep") todas.push({ municipio: cod, rua: null, bairros: [r.bairroIndexado].filter(Boolean), ceps: [cep], viaScore: 0, pontos: r.candidatosNaRua,
-      coord: r.coord, raio: r.raio, metodo: "cep", numeroConfere: false, bairroConfere: r.bairroMatch, cepConfere: true, _ordem: ordem });
+      coord: r.coord, raio: r.raio, metodo: "cep", numeroConfere: false, bairroConfere: r.bairroMatch, cruzamentoConfere: false, cepConfere: true, _ordem: ordem });
   }
-  const nota = (o) => (o.viaScore >= GATE_EXATO ? 1 : o.viaScore - 0.3) + (o.bairroConfere ? 0.5 : 0) + (o.cepConfere ? 0.35 : 0) +
+  const nota = (o) => (o.viaScore >= GATE_EXATO ? 1 : o.viaScore - 0.3) + (o.bairroConfere ? 0.5 : 0) + (o.cepConfere ? 0.35 : 0) + (o.cruzamentoConfere ? 0.6 : 0) +
     (o.numeroConfere ? 0.4 : o.metodo === "interpolacao" ? 0.2 : 0) + Math.log10(1 + o.pontos) * 0.05 - o._ordem * 0.02;
   todas.sort((a, b) => nota(b) - nota(a));
   // Duas opções no mesmo lugar (a mesma rua gravada de dois jeitos) viram uma.
@@ -150,7 +201,7 @@ export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPC
   // Fica em dúvida só entre as que conferem com tudo o que a melhor confere.
   const m = unicas[0];
   const empata = (o) => (o.viaScore >= GATE_EXATO) === (m.viaScore >= GATE_EXATO) && o.bairroConfere === m.bairroConfere &&
-    o.cepConfere === m.cepConfere && (o.numeroConfere || !m.numeroConfere);
+    o.cepConfere === m.cepConfere && o.cruzamentoConfere === m.cruzamentoConfere && (o.numeroConfere || !m.numeroConfere);
   const duvida = unicas.filter(empata), perguntar = duvida.length > 1;
   const falta = !m ? "rua" : !perguntar ? null : new Set(duvida.map((o) => o.municipio)).size > 1 ? "cidade" :
     new Set(duvida.map((o) => o.rua)).size > 1 && m.viaScore < GATE_EXATO ? "rua" : "bairro";

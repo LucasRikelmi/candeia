@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as G from "../src/index.js";
 import { lugaresDaVia, viasPossiveis } from "../src/opcoes.js";
+import { acharEsquina, encontros } from "../src/esquina.js";
 import { interpretar, buscarEndereco, carregarModelo, leituras } from "../src/interprete.js";
 
 const COD = "9999999";
@@ -13,6 +14,8 @@ const RUAS = {
   "8": [...reta(-16.70, -49.10, "centro"), ...reta(-16.80, -49.20, "vila nova")],
   "getulio vargas": reta(-16.71, -49.11, "centro", "avenida"),
   "darci vargas": reta(-16.75, -49.15, "vila nova"),
+  // Cruza a Rua 8 do Centro (-16.70 a -16.6955) e não a da Vila Nova.
+  "da bahia": Array.from({ length: 10 }, (_, i) => p(-16.698, -49.102 + i * 0.0004, "centro", String(10 + i * 10))),
   "go 070": [p(-16.6, -49.0, "zona rural", null, "rodovia"), p(-16.9, -49.3, "zona rural", null, "rodovia")],
 };
 const idx = { [COD]: RUAS }, blocking = G.construirBlockingIndex(idx), cepIndex = G.construirIndiceCep(idx);
@@ -82,4 +85,45 @@ test("as k leituras vêm em ordem e sem repetição", () => {
   const l = leituras([[0], [7], [14]], w, 5);
   assert.equal(new Set(l.map((x) => x.r.join())).size, 5);
   assert.ok(l.every((x, i) => !i || x.nota <= l[i - 1].nota));
+});
+
+test("sobra no nome da rua: a lista usa a via que o motor acha", async () => {
+  const r = await G.listarOpcoes(geo, { rua: "avenida getulio vargas residencial das flores", numero: "140" }, em);
+  assert.equal(r.opcoes[0].rua, "avenida getulio vargas");
+  assert.equal(r.opcoes[0].numeroConfere, true);
+  assert.ok(r.opcoes[0].viaScore <= G.GATE_EXATO);
+});
+test("acharEsquina separa o par de ruas e não confunde nome de rua", () => {
+  const par = (t) => { const e = acharEsquina(t); return e && [e.antes.trim(), e.depois.trim(), e.fraca]; };
+  assert.deepEqual(par("Rua 8, esquina com a Rua da Bahia, Centro"), ["Rua 8", "Rua da Bahia, Centro", false]);
+  assert.deepEqual(par("RUA 8 ESQ. C/ AV BRASIL"), ["RUA 8", "AV BRASIL", false]);
+  assert.deepEqual(par("na esquina da Rua 8 com a Bahia"), ["Rua 8", "Bahia", false]);
+  assert.deepEqual(par("Rua 8 com Avenida Brasil"), ["Rua 8", "Avenida Brasil", false]);
+  assert.deepEqual(par("rua 8 com portão azul"), ["rua 8", "portão azul", true]);
+  for (const t of ["Linha Esquina da Sorte", "moro na rua 8, 120", "", null]) assert.equal(par(t), null, String(t));
+});
+test("encontros: mais próximo primeiro, e nada quando as ruas não se cruzam", () => {
+  const e = encontros(RUAS["8"], RUAS["da bahia"]);
+  assert.equal(e.length, 1);
+  assert.ok(Math.abs(e[0].coord.lat + 16.698) < 0.0005 && Math.abs(e[0].coord.lon + 49.1) < 0.0005);
+  assert.deepEqual(encontros(RUAS["darci vargas"], RUAS["da bahia"]), []);
+});
+test("a esquina dá o ponto e resolve qual das ruas de mesmo nome", async () => {
+  for (const t of ["rua 8 esquina com a rua da bahia, vila sintética go", "na esquina da rua 8 com a bahia, em vila sintética go"]) {
+    const r = await buscarEndereco(geo, t, { modelo, municipios }), o = r.opcoes[0];
+    assert.equal(r.perguntar, false, t);
+    assert.deepEqual([o.rua, o.metodo, o.cruzamentoConfere, r.ignorado], ["rua 8", "cruzamento", true, []], t);
+    assert.ok(Math.abs(o.coord.lat + 16.698) < 0.0005, t);
+  }
+});
+test("número achado no índice vale mais que o ponto da esquina", async () => {
+  const r = await G.listarOpcoes(geo, { rua: "Rua 8", numero: "100", cruzamento: "rua da bahia" }, em);
+  assert.deepEqual([r.opcoes[0].metodo, r.opcoes[0].cruzamentoConfere, r.perguntar], ["numero", true, false]);
+});
+test("o que não entrou na busca volta em `ignorado`, como foi escrito", async () => {
+  const ign = async (t) => (await buscarEndereco(geo, t, { modelo, municipios, municipio: COD })).ignorado;
+  assert.deepEqual(await ign("avenida getúlio vargas 140, perto do Hospital São José"), ["perto do Hospital São José"]);
+  assert.deepEqual(await ign("avenida getúlio vargas 140 esquina com rua Xyzwq, centro"), ["esquina com rua Xyzwq"]);
+  assert.deepEqual(await ign("avenida getúlio vargas 140, depois a gente se fala"), []);
+  assert.deepEqual(await ign("avenida getúlio vargas 140, centro"), []);
 });
