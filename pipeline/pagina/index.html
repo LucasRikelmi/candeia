@@ -12,11 +12,10 @@
 <meta property="og:url" content="https://dados.lucasrikelmi.dev/">
 <meta property="og:title" content="Índice de dados do Candeia | CNEFE 2022">
 <meta property="og:description" content="Arquivos estáticos por município, derivados do CNEFE do Censo 2022 (IBGE), para o geocodificador Candeia. CC BY 4.0.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fa" data-default="#f7f8fa">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e12" data-default="#0b0e12">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbe7b4" data-default="#fbe7b4">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2b1d4e" data-default="#2b1d4e">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fontes/instrument-serif-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fontes/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/pagina.css">
 <script src="/tema.js"></script>
 </head>
@@ -26,18 +25,18 @@
 <nav class="wrap topo" aria-label="Navegação">
   <a class="voltar" href="https://lucasrikelmi.dev/"><span aria-hidden="true">←</span> Voltar ao portfólio</a>
   <div class="ferramentas">
-    <span class="mono">dados.lucasrikelmi.dev</span>
+    <span class="endereco">dados.lucasrikelmi.dev</span>
     <div class="tema" role="radiogroup" aria-label="Tema"></div>
   </div>
 </nav>
 
 <header class="wrap">
-  <h1>Índice de dados do <em>Candeia</em></h1>
+  <h1>Índice de dados do Candeia</h1>
   <p class="lede">Aqui ficam os arquivos que o <strong>Candeia</strong>, um geocodificador de endereços brasileiros, baixa quando alguém consulta um endereço. <strong>Não é um site para navegar:</strong> é uma base de arquivos estáticos, lida por código.</p>
   <div class="acoes">
     <a class="btn primary" href="https://github.com/LucasRikelmi/candeia">Código no GitHub</a>
     <a class="btn" href="https://www.npmjs.com/package/candeia">Pacote no npm</a>
-    <a class="btn" href="https://candeia.lucasrikelmi.dev/exemplo/">Demo</a>
+    <a class="btn" href="https://candeia.lucasrikelmi.dev/exemplo/">Testar um endereço</a>
   </div>
 </header>
 
@@ -81,11 +80,11 @@
     <h2 id="t-formato">Formato</h2>
     <p>Tudo é JSON comprimido com gzip. Os caminhos abaixo são relativos à pasta da versão, por exemplo <code>/cnefe2022/{{VERSAO_ATUAL}}/</code>.</p>
     <div class="linhas">
-      <div class="linha"><span class="mono">Manifesto</span><span><code>manifesto.json</code>: para cada município, o tipo (único ou fatiado), a contagem de entradas e de vias, e o nome, o tamanho e o sha256 de cada arquivo.</span></div>
-      <div class="linha"><span class="mono">Município</span><span><code>&lt;UF&gt;/&lt;código IBGE&gt;.json.gz</code>: um dicionário que vai da via para a lista de pontos dela.</span></div>
-      <div class="linha"><span class="mono">Município grande</span><span><code>&lt;UF&gt;/&lt;código IBGE&gt;/index.json.gz</code> com o índice de vias, mais fatias <code>fNNN.json.gz</code>. Cada via fica inteira em uma só fatia, então a consulta baixa o índice e a fatia da via pedida.</span></div>
-      <div class="linha"><span class="mono">Campos</span><span>Via, tipo de logradouro, número, quadra e lote, localidade, CEP, coordenada, nível da coordenada e a contagem de pontos repetidos.</span></div>
-      <div class="linha"><span class="mono">Fora do índice</span><span>Nome de estabelecimento, complemento de unidade (apartamento, sala) e qualquer outro campo do CNEFE.</span></div>
+      <div class="linha"><span class="rotulo">Manifesto</span><span><code>manifesto.json</code>: para cada município, o tipo (único ou fatiado), a contagem de entradas e de vias, e o nome, o tamanho e o sha256 de cada arquivo.</span></div>
+      <div class="linha"><span class="rotulo">Município</span><span><code>&lt;UF&gt;/&lt;código IBGE&gt;.json.gz</code>: um dicionário que vai da via para a lista de pontos dela.</span></div>
+      <div class="linha"><span class="rotulo">Município grande</span><span><code>&lt;UF&gt;/&lt;código IBGE&gt;/index.json.gz</code> com o índice de vias, mais fatias <code>fNNN.json.gz</code>. Cada via fica inteira em uma só fatia, então a consulta baixa o índice e a fatia da via pedida.</span></div>
+      <div class="linha"><span class="rotulo">Campos</span><span>Via, tipo de logradouro, número, quadra e lote, localidade, CEP, coordenada, nível da coordenada e a contagem de pontos repetidos.</span></div>
+      <div class="linha"><span class="rotulo">Fora do índice</span><span>Nome de estabelecimento, complemento de unidade (apartamento, sala) e qualquer outro campo do CNEFE.</span></div>
     </div>
     <p class="aviso"><b>Cliente fora do navegador.</b> Os arquivos <code>.gz</code> são servidos sem <code>Content-Encoding</code>, para que o hash seja conferido sobre os bytes comprimidos. A Cloudflare barra assinaturas genéricas de cliente, como a do <code>urllib</code> do Python: mande um <code>User-Agent</code> próprio. O CORS é liberado para qualquer origem.</p>
   </section>
@@ -111,7 +110,7 @@
 </main>
 
 <footer>
-  <div class="wrap rodape mono">
+  <div class="wrap rodape">
     <span>Candeia, por <a href="https://lucasrikelmi.dev/">Lucas Rikelmi</a></span>
     <span><a href="https://github.com/LucasRikelmi/candeia/issues">Relatar um problema</a></span>
   </div>

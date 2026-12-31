@@ -57,7 +57,7 @@ test("montar escreve a página com os números do manifesto e sem marcador sobra
     assert.doesNotMatch(html, /cnefe2022\/v3\//);
     const pacote = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     assert.ok(html.includes(`versão ${pacote.version} `));
-    for (const f of ["404.html", "pagina.css", "tema.js", "favicon.svg", "fontes/bricolage-grotesque-normal-latin.woff2"]) {
+    for (const f of ["404.html", "pagina.css", "tema.js", "favicon.svg", "fontes/archivo.woff2"]) {
       assert.ok(existsSync(join(envio, f)), f);
     }
   } finally { rmSync(envio, { recursive: true, force: true }); }

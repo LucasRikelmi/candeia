@@ -1,10 +1,10 @@
 /* Demo do Candeia. Paleta e tipografia do portfólio (repositório LucasRikelmi/portfolio, css/base.css):
    papéis com sombra dura, Archivo condensada nos títulos, ação roxa no claro e amarela no escuro. A
-   fonte fica em exemplo/fontes (test/exemplo.test.js garante que os caminhos existem). O tema segue a
+   fonte fica em pipeline/pagina/fontes (test/exemplo.test.js garante que os caminhos existem). O tema segue a
    preferência do sistema ou a escolha salva no portfólio. */
 @font-face {
   font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
-  src: url("fontes/archivo.woff2") format("woff2");
+  src: url("../pipeline/pagina/fontes/archivo.woff2") format("woff2");
 }
 
 :root {
