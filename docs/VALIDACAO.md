@@ -38,6 +38,25 @@ Nas duas cidades o excesso é o esperado de dois levantamentos do mesmo imóvel,
 
 O holdout é sorteado com um segredo fora do repositório e gravado só cifrado. Ele abre uma vez, com o commit das regras anotado antes, e depois passa a ser amostra de desenvolvimento. O registro de cada sorteio fica em `docs/validacao_resumo.json`: totais e sha256 do segredo, das fontes e dos arquivos. Os endereços não são publicados.
 
+## Rodadas seguintes
+
+Amostra que já serviu para ajustar ou medir uma regra não mede a próxima. `pipeline/sortear_rodada.py` sorteia outra, com os mesmos filtros, estratos e tetos, e três regras a mais:
+
+1. **Só o lado do desenvolvimento.** A divisão por município é pública e refeita no sorteio; o holdout continua fechado.
+2. **Cidade nova**, que nenhuma amostra usou. Acima de 500 mil habitantes quase todas já foram usadas, então ali vale cidade repetida com endereço novo.
+3. **Pelo menos 100 m de distância** de qualquer ponto já usado.
+
+**Rodada 2 (2026-12-31): 1.500 postos e 1.500 locais de votação.** No lado do desenvolvimento havia 13.378 postos e 46.938 locais ainda sem uso; 11.363 e 36.631 passam nas regras acima. 76% dos postos e 78% dos locais sorteados estão em cidades novas. O registro está em `docs/validacao_rodada2.json`.
+
+| Base (consulta com bairro e CEP) | n | Até 100 m (intervalo de 95%) | Até 500 m | Acima de 1 km | Erro dentro do raio |
+|---|---|---|---|---|---|
+| ANP | 1.500 | 47,8% (44,0 a 51,4) | 67,7% | 23,6% | 73% |
+| ANP com número | 1.046 | 63,8% (59,8 a 67,2) | 80,2% | 12,9% | 74% |
+| TSE | 1.500 | 42,0% (38,5 a 45,3) | 70,4% | 20,5% | 75% |
+| TSE com número | 598 | 71,7% (67,7 a 75,6) | 91,3% | 5,0% | 76% |
+
+Os números valem para a v1.3.2 e para a regra da casa que veio depois: ela não mudou nenhum dos 3.000 pontos. O raio cobre um pouco menos que os 80% do alvo.
+
 ## O que será medido
 
 - Fração até 100 m, até 500 m e acima de 1 km (sem resposta conta como acima de 1 km), por base. Não há média única entre as bases.

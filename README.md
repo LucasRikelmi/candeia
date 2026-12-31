@@ -99,7 +99,7 @@ O índice guarda o nome da via como o CNEFE grava. O próprio CNEFE às vezes gr
 Cinco mudanças acompanham a busca:
 
 - **"S/N" escrito na consulta** ("S/N", "SN" ou "sem número" no fim): o ponto sai só dos endereços sem número da via, que costumam ficar em outro trecho. Sem o "S/N" escrito, nada muda, porque não dá para separar endereço sem número de número esquecido.
-- **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta, porque o 20 pode ser a casa de um condomínio; se for o número da rua, escreva "Rua X, 20".
+- **Complemento sem vírgula** (v1.3.0): sala, apto, bloco, quadra, lote, loja e casa saem do nome da via, e o número deles não vira número da porta. "Rua X 20 Casa 5" usa o 20. "Rua X Casa 20" fica sem número de porta e sem lote: o 20 sai em `casa` e não muda o ponto, porque no CNEFE a numeração das casas não acompanha a da rua nem a dos lotes. A exceção são os endereços de quadra do DF ("QNN 25 Conjunto B Casa 47"), em que a casa costuma ser o lote. Se 20 for o número da rua, escreva "Rua X, 20".
 - **Rodovia sem a palavra "Rodovia"** (v1.3.1): "BR 060" procura a rodovia, não a Rua 60. Se a BR ou a rodovia do próprio estado não está no índice do município, a rua de mesmo número não serve de substituta.
 - **Km de rodovia** (v1.3.0): "BR 999 KM 19" traz o km em `km`, não em `numero`. O km só aproxima o trecho, não confirma o endereço, e o `raio` é o da via toda.
 - **Raio do ponto da rua 15% maior** (v1.2.0). Substituído depois pela [calibração com referência independente](#mudança-de-comportamento-em-raio-confianca-e-cor).

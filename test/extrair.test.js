@@ -104,15 +104,32 @@ test("abreviações de tipo e título no início do endereço", () => {
 // Candeia (PR #5) — via estruturada (DF, conjuntos)
 test("via estruturada: DF com conjunto, bloco e casa", () => {
   const casos = [
-    ["QNN 25 CJ B CASA 47", "qnn 25 conjunto b", "47"],
+    ["QNN 25 CJ B CASA 47", "qnn 25 conjunto b", null, "47"],
     ["SQS 308 BL C AP 101", "sqs 308 bloco c", null],
     ["EDF QUADRA 37, Lt 03", "quadra 37", "3"],
-    ["SHIS QI 15 CONJ 2 CS 10", "shis qi 15 conjunto 2", "10"],
+    ["SHIS QI 15 CONJ 2 CS 10", "shis qi 15 conjunto 2", null, "10"],
   ];
-  for (const [end, via, lote] of casos) {
+  for (const [end, via, lote, casa = null] of casos) {
     const e = extrairEntidades(end);
     assert.equal(e.viaEstruturada, via, end);
     assert.equal(e.lote, lote, end);
+    assert.equal(e.casa, casa, end);
+  }
+});
+
+test("casa sai em campo próprio, com e sem vírgula, e nunca como lote", () => {
+  const casos = [
+    ["Rua das Flores Casa 20", "das flores", "20", null],
+    ["Rua das Flores, Casa 20", "das flores", "20", null],
+    ["Rua das Flores casa 20-A", "das flores", "20", null],
+    ["Rua das Flores S/N cs 3", "das flores", "3", null],
+    ["Rua das Flores, Qd 5 Casa 10", "das flores", "10", null],
+    ["Rua das Flores, Qd 5 Lt 7 Casa 2", "das flores", "2", "7"],
+    ["Rua das Flores, 120", "das flores", null, null],
+  ];
+  for (const [end, via, casa, lote] of casos) {
+    const e = extrairEntidades(end);
+    assert.deepEqual([e.via, e.casa, e.lote], [via, casa, lote], end);
   }
 });
 

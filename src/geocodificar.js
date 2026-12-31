@@ -1,6 +1,6 @@
 // Portado do geo_core.js V2.2 do NEXO; mudanças do Candeia marcadas com "Candeia".
 import { normalizeBase, ABREV, TIPOS_VIA, TIPOS_RODOVIA, ehCodigoRodovia, ler, UF_POR_PREFIXO } from "./normalizar.js";
-import { extrairEntidades, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } from "./extrair.js";
+import { extrairEntidades, _RE_ESTRUTURA, _RE_QUADRA_EXT, _RE_LOTE_EXT, _extrairQLDeBairro } from "./extrair.js";
 import { viaSimilarity, bairroSimilarity } from "./similaridade.js";
 import { geomedoidComRaio, raioIncerteza, interpolarNumero, posicaoPorVizinhos, _haversine } from "./posicionar.js";
 import { confiancaDe } from "./calibracao.js";
@@ -13,6 +13,7 @@ export const GATE_FUZZY = 0.7;  // suspeita fraca → laranja; abaixo → vermel
 export const LOTE_ADJ   = 2;    // |diff| de lote para "ao lado"
 // Candeia — com raio calibrado (ver incerteza.js) acima disto a resposta não é amarela.
 export const RAIO_AMARELO_MAX = 500;
+const COD_DF = "5300108";
 // Candeia — via achada por semelhança usa o ponto do número de porta, se ele existir nela: com nota
 // >= GATE_FORTE sempre; entre GATE_FUZZY e GATE_FORTE só se bairro ou CEP também conferem.
 // Candeia — verde exige que o número (ou quadra+lote) não se repita longe na mesma via.
@@ -195,7 +196,7 @@ export function _escolherLiteral(q, ruas, viaKey, viaScore, cepNorm) {
       m = medir(lista, null);
     }
     const cand = { ...c, ...m, confere };
-    if (!melhor || (cand.confere !== melhor.confere ? cand.confere : cand.id !== melhor.id ? cand.id > melhor.id : cand.n > melhor.n)) melhor = cand;
+    if (!melhor || (!cand.semCasa !== !melhor.semCasa ? !cand.semCasa : cand.confere !== melhor.confere ? cand.confere : cand.id !== melhor.id ? cand.id > melhor.id : cand.n > melhor.n)) melhor = cand;
   }
   if (!melhor) return null;
   if (viaScore < 1) return melhor;
@@ -215,13 +216,21 @@ export function geocodificar(consulta, indiceMunicipios, opts = {}) {
   return r;
 }
 
+// "Quadra 3 Conjunto H" existe em mais de uma cidade do DF. O lote com o número da casa precisa estar no
+// bairro ou no CEP da consulta; sem os dois, a via não pode ter pontos em mais de um bairro.
+function _casaEhLote(candidatos, casa, bairroNorm, cepNorm) {
+  if (!bairroNorm && !cepNorm) return new Set(candidatos.map((c) => c.b)).size === 1;
+  return candidatos.some((c) => c.l === casa &&
+    ((cepNorm && c.c === cepNorm) || (bairroNorm && c.b && bairroSimilarity(c.b, bairroNorm) >= 0.85)));
+}
+
 function _geocodificar(consulta, indiceMunicipios, opts) {
   const { codMunicipio, enderecoCru, bairro, cepConsulta } = consulta;
   const centMun = opts.centroideMunicipio || null;
 
   const falha = (status, motivo) => ({
     status, viaScore: 0, via: null, viaKey: null,
-    quadra: null, lote: null, numero: null, km: null, ehRodovia: false,
+    quadra: null, lote: null, casa: null, numero: null, km: null, ehRodovia: false,
     coord: centMun, raio: null, metodo: "falha", motivo, bairroMatch: false, cepMatch: false,
     candidatosNaRua: 0, _q: null,
   });
@@ -400,7 +409,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
             status: "laranja",
             motivo: `Via não encontrada; ${porCep.length} ponto(s) do mesmo CEP (${cepNorm}) usado(s) como proxy`,
             viaScore: 0, viaKey: null,
-            via: q.via, quadra: q.quadra, lote: q.lote, numero: q.numero, km: q.km,
+            via: q.via, quadra: q.quadra, lote: q.lote, casa: q.casa, numero: q.numero, km: q.km,
             ehRodovia: false,
             coord: coordCep, raio: raioCalibrado("cep", raioCep), metodo: "cep", bairroMatch: false, cepMatch: true,
             bairroIndexado: "", candidatosNaRua: porCep.length, _q: q, _incerteza: { situacao: "cep", bruto: raioCep },
@@ -419,6 +428,11 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
     const mesmoTipo = candidatos.filter((c) => c.tp === q.tipo);
     if (mesmoTipo.length && mesmoTipo.length < candidatos.length) candidatos = mesmoTipo;
   }
+
+  // Candeia — "casa N" só vale como lote no DF, com a quadra no nome da via achada ("QNN 25 CONJUNTO B").
+  // Fora dali a casa e o lote são numerações diferentes: ver docs/ARQUITETURA.md, "Casa não é lote".
+  if (q.lote == null && q.casa != null && String(codMunicipio) === COD_DF && _RE_ESTRUTURA.test(viaKey) &&
+      _casaEhLote(candidatos, q.casa, bairroNorm, cepNorm)) q.lote = q.casa;
 
   // --- Pré-filtro por bairro no desempate ---
   // Quando a consulta não tem nenhum sinal numérico (quadra/lote/número)
@@ -738,7 +752,7 @@ function _geocodificar(consulta, indiceMunicipios, opts) {
 
   return {
     status, motivo, viaScore, viaKey,
-    via: q.via, quadra: q.quadra, lote: q.lote, numero: q.numero, km: q.km,
+    via: q.via, quadra: q.quadra, lote: q.lote, casa: q.casa, numero: q.numero, km: q.km,
     ehRodovia,
     coord, raio, metodo: cruzamentoUsado ? "cruzamento" : metodo, bairroMatch: bairroMatchFinal, cepMatch: m.cMatch,
     bairroIndexado: bairroIndexadoFinal,

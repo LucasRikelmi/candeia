@@ -99,11 +99,15 @@ const _LIGACAO = new Set(["de", "da", "do", "das", "dos", "e"]);
 // vargas"). Precisa sobrar nome antes do corte: em "Rua Bloco 5" o rótulo É o nome.
 // Em endereço de quadra ("SQS 308 BLOCO C", DF) o bloco também faz parte do nome: não corta.
 export function removerComplemento(tokens) {
-  if (/^[a-z]{2,4}$/.test(tokens[0] || "") && /^\d+$/.test(tokens[1] || "")) return tokens;
+  // A casa não faz: sem o corte, "TO 020 Casa 2" virava o número 2 da rodovia.
+  if (/^[a-z]{2,4}$/.test(tokens[0] || "") && /^\d+$/.test(tokens[1] || "")) {
+    const i = tokens.findIndex((t, j) => (t === "casa" || t === "cs") && /^\d/.test(tokens[j + 1] || ""));
+    return i > 0 ? tokens.slice(0, i) : tokens;
+  }
   for (let i = 1; i < tokens.length - 1; i++) {
     if (!_UNIDADE.has(tokens[i])) continue;
     const id = tokens[i + 1];
-    const ehId = /^\d+[a-z]?$/.test(id) || /^[a-z]\d+$/.test(id) || (/^[a-z]$/.test(id) && (id !== "e" || i + 2 === tokens.length));
+    const ehId = /^\d+-?[a-z]?$/.test(id) || /^[a-z]\d+$/.test(id) || (/^[a-z]$/.test(id) && (id !== "e" || i + 2 === tokens.length));
     if (ehId && tokens.slice(0, i).some((t) => !_LIGACAO.has(t))) return tokens.slice(0, i);
   }
   return tokens;

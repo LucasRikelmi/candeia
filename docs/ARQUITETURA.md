@@ -179,7 +179,7 @@ Limites: o gabarito é o próprio CNEFE e as variantes têm peso igual. A tabela
 
 No CNEFE do DF a quadra, o conjunto e o bloco fazem parte do nome do logradouro (tipo `EDF`: "QNN 25 CONJUNTO B", "SQS 308 BLOCO C", "QUADRA 37"; 34 mil chaves em Brasília) e o lote fica no complemento (69% dos pontos; quadra em 0,9%). O motor desmontava isso: "bloco" saía como ruído, "quadra 37" virava campo de quadra, e "EDF" ficava no nome. 89% do DF saía laranja.
 
-- `extrairEntidades` devolve `viaEstruturada`: a via com quadra, conjunto, bloco, chácara e área especial preservados, abreviações expandidas (cj/conj, bl, qd, ch/chac, ae, cond), unidade removida (ap, sala, loja) e "casa N" como lote. O motor só a usa quando a via extraída não é chave do índice e a estruturada é.
+- `extrairEntidades` devolve `viaEstruturada`: a via com quadra, conjunto, bloco, chácara e área especial preservados, abreviações expandidas (cj/conj, bl, qd, ch/chac, ae, cond), unidade removida (ap, sala, loja) e "casa N" como lote (restrito depois: ver [Casa não é lote](#casa-não-é-lote-2026-12-31)). O motor só a usa quando a via extraída não é chave do índice e a estruturada é.
 - "EDF" entrou em `TIPOS_VIA`.
 - Lote sem quadra identifica o imóvel (`metodo: "lote"`) quando o candidato não tem quadra; lote repetido longe na via é rebaixado pelo raio do verde.
 
@@ -424,6 +424,34 @@ Sem bairro nem CEP, a cobertura fica em 78,6%, 79,0% e 93,1%. Só com número de
 **Sem amostra independente:** `quadra`, `quadra_lote` e `lote` (9 consultas completas com cor azul em toda a amostra). O raio usa os mesmos 35 m de base e a `confianca` vem do CNEFE, marcada com `fonte: "cnefe"`. Nos 6 azuis da metade B, 3 ficaram a até 100 m, contra os 84% que a tabela do CNEFE prevê: pouco para concluir, mas é o lado a desconfiar.
 
 Para refazer: `bench/independente.mjs` roda o motor sobre a amostra (não publicada) e grava só métricas; `bench/calibrar.mjs` ajusta (`--ajustar 1`), gera a tabela (`--cnefe`) e mede (`--medir 1`).
+
+## Casa não é lote (2026-12-31)
+
+"Rua X Casa 20" era lido como lote 20. A regra nasceu para o DF (rodada 5), mas a extração aplicava em qualquer endereço sem vírgula. Se a rua tivesse um lote 20, a resposta saía verde no lugar errado.
+
+**O que o CNEFE bruto mostra** (18 UFs, 42 milhões de linhas):
+
+- Quando a linha traz casa e lote, os dois números são iguais em 5% dos casos.
+- Casa sem número de porta em rua comum: a até 100 m do lote de mesmo número da rua em cerca de 13% dos casos, e da porta de mesmo número em 12%. "Casa 20" não diz onde fica o imóvel.
+- DF, com a quadra no nome da via e casa acima de 5: o lote de mesmo número está a até 30 m em 57% dos casos, contra 19% do meio da via. Ali a casa costuma ser o lote.
+
+**Regra.** A extração devolve `casa` em campo próprio, com ou sem vírgula. `geocodificar` só a usa como lote no DF, com a via já achada e a quadra no nome dela, e se o lote estiver no bairro ou no CEP da consulta. Sem essa última exigência, "Quadra 3 Conjunto H" de Sobradinho caía na de outra cidade do DF. Fora do DF, usar a casa como lote mesmo com a quadra no nome piorou mais casos do que melhorou.
+
+**Leitura do nome.** Duas falhas da mesma escrita foram corrigidas: "Rodovia TO 020 Casa 2" virava o número 2 da rodovia, e "Quadra C Casa 2" ou "Núcleo Rural Monjolo Casa 3" perdiam a leitura literal do nome.
+
+**Medição.** 3.647 casas sorteadas do CNEFE bruto, fora das duas amostras usadas no ajuste. O índice não guarda o número da casa. Consulta sem vírgula, com bairro e CEP, antes (v1.3.2) e depois:
+
+| Grupo | n | Até 100 m | Acima de 1 km | Verdes (a mais de 500 m) |
+|---|---|---|---|---|
+| Fora do DF | 2.364 | 58,2 → 62,8% | 14,4 → 10,8% | 99 (24) → 3 (1) |
+| Cidades grandes, em fatias, sem o DF | 314 | 65,9 → 74,8% | 8,3 → 2,5% | 9 (0) → 0 |
+| DF | 1.283 | 58,1 → 64,8% | 19,9 → 10,3% | 97 (32) → 66 (4) |
+
+O ganho fora do DF é de 4,6 pontos (intervalo de 95%: 3,0 a 6,3). Escrito com vírgula, nada muda fora do DF. No DF, "QNN 25 Conjunto B, Casa 47" passa a achar o lote: até 30 m sobe, até 100 m fica igual (65,2 → 65,0%), e aparecem 66 verdes, 4 deles a mais de 500 m.
+
+**Limites.** A coordenada da casa vem do CNEFE, como a posição da rua no índice: a tabela compara regras, não mede acerto em campo. Os grupos têm tamanho fixado no sorteio e não representam o país. Na amostra independente (`docs/VALIDACAO.md`, rodada 2) só há um endereço com "casa" e número, e nenhum ponto mudou.
+
+**Continua aberto.** O lote escrito ("Quadra 3 Conjunto H Lote 11") ainda ganha do bairro quando o nome se repete em outra cidade do DF, e "QNN 25, Conjunto B, Casa 47", com vírgula depois da quadra, perde o conjunto.
 
 ## Loader do índice publicado (PR #7)
 

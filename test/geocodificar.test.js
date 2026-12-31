@@ -93,10 +93,10 @@ test("título abreviado: 'Av. Dr. Goias, 120' deveria casar exato", { todo: true
 
 // Candeia — melhorias medidas no benchmark ------------------------------------
 const ponto = (tp, n, la, lo, b = "centro") => ({ tp, n, q: null, l: null, b, c: "", la, lo, g: 1 });
-function cidade(dic) {
-  const idx = { "9": dic };
+function cidade(dic, cod = "9") {
+  const idx = { [cod]: dic };
   const opts = { blocking: G.construirBlockingIndex(idx), cepIndex: G.construirIndiceCep(idx), cache: new Map() };
-  return (end, cep = "", bairro = "") => G.geocodificar({ codMunicipio: "9", enderecoCru: end, bairro, cepConsulta: cep }, idx, opts);
+  return (end, cep = "", bairro = "") => G.geocodificar({ codMunicipio: cod, enderecoCru: end, bairro, cepConsulta: cep }, idx, opts);
 }
 
 test("via que termina em número continua inteira quando existe ('Avenida T 63')", () => {
@@ -205,17 +205,78 @@ test("verde nunca devolve raio 0: a porta do CNEFE não é o ponto exato do luga
 });
 
 // Candeia (PR #5) — DF: a quadra/conjunto/bloco está no nome do logradouro.
+const DF = "5300108";
 test("DF: conjunto abreviado + casa acha o lote como verde", () => {
   const g = cidade({
     "qnn 25 conjunto b": [ponto("edf", null, -15.8010, -48.12), ponto("edf", null, -15.8020, -48.12), ponto("edf", null, -15.8030, -48.12)]
       .map((p, i) => ({ ...p, l: String(45 + i) })),
     "qnn 25 conjunto a": [{ ...ponto("edf", null, -15.81, -48.13), l: "47" }],
-  });
+  }, DF);
   const r = g("QNN 25 CJ B CASA 47");
   assert.equal(r.viaKey, "qnn 25 conjunto b");
   assert.equal(r.status, "verde", r.motivo);
   assert.equal(r.metodo, "lote");
   assert.equal(r.coord.lat, -15.8030);
+});
+
+test("DF: a casa também é o lote quando vem depois da vírgula", () => {
+  const g = cidade({
+    "qnn 25 conjunto b": [45, 46, 47].map((l, i) => ({ ...ponto("edf", null, -15.8010 - i / 1000, -48.12), l: String(l) })),
+  }, DF);
+  const r = g("QNN 25 Conjunto B, Casa 47");
+  assert.equal(r.metodo, "lote", r.motivo);
+  assert.equal(r.lote, "47");
+  assert.equal(r.coord.lat, -15.8030);
+});
+
+test("DF: a casa só vira lote no bairro ou CEP da consulta", () => {
+  const lotes = (b, c, la) => [1, 2, 3].map((l, i) => ({ ...ponto("edf", null, la - i / 1000, -47.8), l: String(l), b, c }));
+  const g = cidade({ "quadra 3 conjunto h": [...lotes("paranoa", "71570000", -15.77), ...lotes("sobradinho", "73000000", -15.65)] }, DF);
+  assert.ok(Math.abs(g("Quadra 3 Conjunto H, Casa 2", "", "Sobradinho").coord.lat + 15.651) < 1e-9);
+  assert.ok(Math.abs(g("Quadra 3 Conjunto H, Casa 2", "71570000").coord.lat + 15.771) < 1e-9);
+  for (const r of [g("Quadra 3 Conjunto H, Casa 2"), g("Quadra 3 Conjunto H, Casa 2", "", "Ceilandia")]) {
+    assert.equal(r.lote, null);
+    assert.notEqual(r.status, "verde", r.motivo);
+  }
+});
+
+test("fora do DF a casa não é lote nem com a quadra no nome da via", () => {
+  const g = cidade({ "quadra 37": [1, 2, 3].map((l, i) => ({ ...ponto("quadra", null, -16.70 - i / 1000, -49.30), l: String(l) })) });
+  const r = g("Quadra 37, Casa 3");
+  assert.equal(r.lote, null);
+  assert.notEqual(r.status, "verde", r.motivo);
+});
+
+test("casa sem vírgula não atrapalha a leitura literal do nome da via", () => {
+  const tres = (tp, la) => [0, 1, 2].map((i) => ponto(tp, null, la - i / 1000, -49.3));
+  const g = cidade({ c: tres("quadra", -16.7), "da quadra c": tres("rua", -16.8), monjolo: tres("nucleo rural", -16.9),
+    alto: [...tres("rua", -17), ...tres("rua", -17)], "alto casa 20": tres("rua", -17.1) });
+  assert.equal(g("Quadra C Casa 2").viaKey, "c");
+  assert.equal(g("Núcleo Rural Monjolo Casa 3").viaKey, "monjolo");
+  assert.equal(g("Rua Alto Casa 20").viaKey, "alto casa 20");
+  assert.equal(g("Rua Alto Casa 21").viaKey, "alto");
+});
+
+test("rodovia: 'TO 020 Casa 2' não é o número 2 da rodovia", () => {
+  const g = cidade({ "to 020": [ponto("rodovia", "2", -10.2, -48.3), ponto("rodovia", "900", -10.4, -48.1), ponto("rodovia", "1800", -10.6, -48.0)] });
+  const r = g("Rodovia TO 020 Casa 2");
+  assert.equal(r.viaKey, "to 020");
+  assert.equal(r.numero, null);
+  assert.notEqual(r.status, "verde", r.motivo);
+});
+
+test("rua comum: 'Casa 20' não casa com o lote 20", () => {
+  const g = cidade({
+    "das flores": [18, 19, 20].map((l, i) => ({ ...ponto("rua", null, -16.70 - i / 100, -49.30), l: String(l) })),
+  });
+  for (const end of ["Rua das Flores Casa 20", "Rua das Flores, Casa 20"]) {
+    const r = g(end), semCasa = g("Rua das Flores");
+    assert.equal(r.lote, null, end);
+    assert.equal(r.casa, "20", end);
+    assert.notEqual(r.status, "verde", end);
+    assert.deepEqual(r.coord, semCasa.coord, end);
+  }
+  assert.equal(g("Rua das Flores Lote 20").metodo, "lote");
 });
 
 test("DF: bloco da superquadra é preservado", () => {
