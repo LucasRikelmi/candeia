@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Candeia | Demonstração do geocodificador</title>
-<meta name="description" content="Teste o Candeia no navegador: digite um endereço brasileiro e veja o ponto no mapa, a margem de erro e o que foi baixado. Dados do CNEFE, Censo 2022 (IBGE).">
+<meta name="description" content="Teste o Candeia no navegador: digite um endereço brasileiro, em campos ou numa frase, e veja o ponto no mapa, a margem de erro e o que foi baixado. Dados do CNEFE, Censo 2022 (IBGE).">
 <meta name="author" content="Lucas Rikelmi">
 <link rel="canonical" href="https://candeia.lucasrikelmi.dev/exemplo/">
 <meta property="og:type" content="website">
@@ -67,6 +67,21 @@
   <section class="painel" id="consulta" aria-labelledby="t-consulta">
     <h2 id="t-consulta">Consulta</h2>
     <form id="f" autocomplete="off" novalidate>
+      <fieldset class="modo">
+        <legend>Como você quer escrever</legend>
+        <label><input type="radio" name="modo" value="campos" checked><span>Em campos</span></label>
+        <label><input type="radio" name="modo" value="frase"><span>Numa frase</span></label>
+      </fieldset>
+      <div data-modo="frase" hidden>
+        <div class="campo">
+          <label for="frase">Endereço do seu jeito</label>
+          <textarea id="frase" name="frase" rows="3" maxlength="300" aria-describedby="frase-msg frase-dica" spellcheck="false" enterkeyhint="search"
+            placeholder="moro na rua 8, número 120, lá em Goiânia">rua 8 goiânia</textarea>
+          <p id="frase-msg" class="dica" role="status"></p>
+          <p id="frase-dica" class="dica">Escreva a rua e a cidade. Número, bairro ou uma esquina ajudam a achar o lugar certo.</p>
+        </div>
+      </div>
+      <div data-modo="campos">
       <div class="campo combo">
         <label for="cidade">Cidade</label>
         <input id="cidade" name="cidade" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"
@@ -91,12 +106,18 @@
           <input id="cep" name="cep" type="text" inputmode="numeric" maxlength="9" placeholder="00000-000">
         </div>
       </div>
+      </div>
       <button id="ir" class="btn primary" type="submit">Localizar <span aria-hidden="true">→</span></button>
     </form>
 
     <div class="exemplos">
       <p class="rotulo" id="t-exemplos">Experimente</p>
-      <div class="chips" role="group" aria-labelledby="t-exemplos">
+      <div class="chips" data-modo="frase" role="group" aria-labelledby="t-exemplos" hidden>
+        <button class="chip" type="button" data-frase="rua 8 goiânia">Rua que se repete</button>
+        <button class="chip" type="button" data-frase="avenida paulista esquina com rua augusta, são paulo">Esquina</button>
+        <button class="chip" type="button" data-frase="rua 10 560 osmar cabral cuiabá perto do hospital">Com ponto de referência</button>
+      </div>
+      <div class="chips" data-modo="campos" role="group" aria-labelledby="t-exemplos">
         <button class="chip" type="button" data-cidade="Goiânia - GO" data-endereco="Rua C-137, Qd 300 Lt 10">Quadra e lote</button>
         <button class="chip" type="button" data-cidade="Goiânia - GO" data-endereco="Avenida Goiás, 400" data-bairro="Setor Central">Número de porta</button>
         <button class="chip" type="button" data-cidade="Goiânia - GO" data-endereco="Av. Goiás">Rua sem número</button>
@@ -126,7 +147,7 @@
 
   <section aria-labelledby="t-cores">
     <h2 id="t-cores">Como ler o resultado</h2>
-    <p>Toda resposta traz uma cor, o método usado e uma margem em metros. A cor resume o quanto dá para confiar no ponto.</p>
+    <p>Na busca em campos, toda resposta traz uma cor, o método usado e uma margem em metros. A cor resume o quanto dá para confiar no ponto.</p>
     <div class="linhas">
       <div class="linha"><span class="selo" data-status="verde">Verde</span><span>Endereço encontrado no cadastro, pelo número de porta ou por quadra e lote.</span></div>
       <div class="linha"><span class="selo" data-status="azul">Azul</span><span>Encontrado, com pequena incerteza: o mesmo endereço aparece em pontos um pouco afastados.</span></div>
@@ -134,15 +155,17 @@
       <div class="linha"><span class="selo" data-status="laranja">Laranja</span><span>Só a região provável. Serve para saber o bairro, não a porta.</span></div>
       <div class="linha"><span class="selo" data-status="vermelho">Vermelho</span><span>Rua não encontrada. O ponto devolvido é o centro da cidade.</span></div>
     </div>
+    <p class="nota">Na busca por frase não há cor. A página mostra o que entendeu de cada parte do texto, o que deixou de fora e, quando o endereço serve para mais de um lugar, todos eles, para você escolher. Um modelo de 306 KB separa rua, número, bairro e cidade. As ruas e os pontos vêm sempre do cadastro do IBGE. <a href="https://github.com/LucasRikelmi/candeia/blob/main/docs/LINGUAGEM_NATURAL.md">Como foi medido e onde erra</a>.</p>
   </section>
 
   <section aria-labelledby="t-rede">
     <h2 id="t-rede">O que sai do seu computador</h2>
     <p>O texto do endereço fica no navegador. Mesmo assim a página faz pedidos de rede, e cada um revela alguma coisa a quem o atende:</p>
     <ul class="lista">
-      <li><b>Arquivo da cidade.</b> <code>dados.lucasrikelmi.dev</code> vê qual município foi pedido e, em cidade grande, qual fatia de ruas. Não vê o endereço.</li>
+      <li><b>Arquivo da cidade.</b> <code>dados.lucasrikelmi.dev</code> vê qual município foi pedido e, em cidade grande, qual fatia de ruas. Não vê o endereço. Uma frase que serve para cidades de mesmo nome baixa mais de uma.</li>
       <li><b>Imagens do mapa.</b> O OpenStreetMap vê a região exibida. Depois de uma consulta, isso inclui a vizinhança do ponto encontrado.</li>
-      <li><b>Lista de cidades.</b> A API de localidades do IBGE é chamada uma vez para preencher a busca por nome.</li>
+      <li><b>Lista de cidades.</b> A API de localidades do IBGE é chamada uma vez para preencher a busca por nome e para reconhecer a cidade na frase.</li>
+      <li><b>Modelo da busca por frase.</b> Vem deste mesmo site, só quando você usa esse modo, e lê a frase dentro do navegador.</li>
       <li><b>Biblioteca do mapa.</b> O Leaflet vem do unpkg, com a integridade do arquivo conferida pelo navegador.</li>
       <li><b>Contador de visitas.</b> A Cloudflare registra que a página foi aberta, sem cookies. O endereço digitado não vai junto.</li>
     </ul>
