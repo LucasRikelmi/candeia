@@ -31,3 +31,7 @@ Limites desta conferência:
 - Ela não é uma análise jurídica.
 
 Se o IBGE publicar termo específico para o CNEFE, ou exigir outra forma de atribuição, o termo do IBGE prevalece sobre este texto.
+
+## Modelo de linguagem (`modelo/linguagem.json`)
+
+Treinado com endereços dos dados abertos do CNPJ (Receita Federal, arquivo de 2026-12, licença Creative Commons Atribuição), sem MEI, empresário individual e pessoa física. O arquivo só tem pesos numéricos. Ver [docs/LINGUAGEM_NATURAL.md](docs/LINGUAGEM_NATURAL.md).

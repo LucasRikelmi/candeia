@@ -12,6 +12,7 @@ import { geocodificar, _resolverVia, _viaCanonica, registrarContagem } from "./g
 import { extrairEntidades } from "./extrair.js";
 import { construirBlockingIndex, construirIndiceCep, construirIndiceCepBairro } from "./indices.js";
 import { centroide } from "./posicionar.js";
+import { viasPossiveis } from "./opcoes.js";
 
 // Valor das vias de fatia ainda não baixada: o motor só testa a existência da chave e itera as
 // chaves; nunca lê as entradas de uma via que não escolheu.
@@ -153,8 +154,18 @@ export function criarGeocodificador({ base, fetch: _fetch = globalThis.fetch, ve
     return rodar();
   }
 
+  // Vias do município que podem ser a rua escrita, com os pontos de cada uma (ver opcoes.js).
+  async function viasPossiveisEm(rua, { municipio, max } = {}) {
+    const est = await carregarMunicipio(municipio);
+    if (est.vazio) return { tipo: null, vias: [] };
+    const r = viasPossiveis(rua, est.ruas, est.unico ? est.opts.blocking[est.cod] : est.blocking, max);
+    if (!est.unico) await carregarFatias(est, new Set(r.vias.map((v) => est.indice.vias[v.via][0])));
+    return { tipo: r.tipo, vias: r.vias.map((v) => ({ ...v, pontos: est.ruas[v.via] })) };
+  }
+
   return {
     geocodificar: geocodificarEndereco,
+    viasPossiveis: viasPossiveisEm,
     carregarMunicipio: (cod) => carregarMunicipio(cod).then(() => undefined),
     limparCache() { municipios.clear(); manifesto = null; },
   };
