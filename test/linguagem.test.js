@@ -127,3 +127,17 @@ test("o que não entrou na busca volta em `ignorado`, como foi escrito", async (
   assert.deepEqual(await ign("avenida getúlio vargas 140, depois a gente se fala"), []);
   assert.deepEqual(await ign("avenida getúlio vargas 140, centro"), []);
 });
+test("esquina sem vírgula antes da cidade, e nome de cidade que é nome de rua", async () => {
+  // O modelo separa mal "são paulo" depois da segunda rua ("rua augusta são" + "paulo"): vale o nome de município.
+  const sp = G.prepararMunicipios([{ cod: COD, nome: "São Paulo", uf: "SP", tamanho: 10 }]);
+  for (const t of ["rua 8 esquina com rua da bahia são paulo", "rua 8 esquina com rua da bahia são paulo sp", "rua 8 esquina com rua da bahia em são paulo"]) {
+    const r = await buscarEndereco(geo, t, { modelo, municipios: sp });
+    assert.deepEqual([r.opcoes[0]?.metodo, r.campos.cruzamento, r.ignorado], ["cruzamento", "rua da bahia", []], t);
+  }
+  const r = await buscarEndereco(geo, "rua 8 esquina com rua são paulo", { modelo, municipios: sp, municipio: COD });
+  assert.equal(r.campos.cruzamento || r.ignorado[0], "esquina com rua são paulo".slice(r.campos.cruzamento ? 12 : 0));
+});
+test("\"lá em\" e \"aqui em\" não viram bairro", async () => {
+  for (const t of ["moro na rua 8, lá em Vila Sintética", "moro na rua 8 lá em Vila Sintética", "rua 8, aqui em Vila Sintética go"])
+    assert.equal((await buscarEndereco(geo, t, { modelo, municipios })).campos.bairro, "", t);
+});
