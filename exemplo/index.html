@@ -144,6 +144,7 @@
       <li><b>Imagens do mapa.</b> O OpenStreetMap vê a região exibida. Depois de uma consulta, isso inclui a vizinhança do ponto encontrado.</li>
       <li><b>Lista de cidades.</b> A API de localidades do IBGE é chamada uma vez para preencher a busca por nome.</li>
       <li><b>Biblioteca do mapa.</b> O Leaflet vem do unpkg, com a integridade do arquivo conferida pelo navegador.</li>
+      <li><b>Contador de visitas.</b> A Cloudflare registra que a página foi aberta, sem cookies. O endereço digitado não vai junto.</li>
     </ul>
     <p>As consultas ficam só na memória desta aba e somem ao fechá-la.</p>
     <details class="avancado">
@@ -170,5 +171,15 @@
   integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script src="tema.js" defer></script>
 <script type="module" src="demo.js"></script>
+<script>
+  // conta visitas sem cookies (Cloudflare Web Analytics), só no endereço de verdade. O token é público
+  if (location.hostname === "candeia.lucasrikelmi.dev") {
+    const s = document.createElement("script");
+    s.type = "module";
+    s.src = "https://static.cloudflareinsights.com/beacon.min.js";
+    s.dataset.cfBeacon = '{"token": "dd993d67ae3b4192a9c55f7b7c383ed2"}';
+    document.head.append(s);
+  }
+</script>
 </body>
 </html>
