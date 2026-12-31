@@ -60,7 +60,7 @@ export function _extrairQLDeBairro(bairroNorm) {
   return { quadra, lote };
 }
 
-// Captura {tipo, via, quadra, lote, numero, km} de uma string de endereço livre.
+// Captura {tipo, via, quadra, lote, casa, numero, km} de uma string de endereço livre.
 export function extrairEntidades(enderecoCru) {
   // Candeia — o km é marco da rodovia, não número de porta. Sai do texto antes de tudo: a vírgula de
   // "KM 25,5" era lida como a que antecede o número (porta "5"), e a de "BR 364, KM 76, 28271"
@@ -219,10 +219,13 @@ export function extrairEntidades(enderecoCru) {
   // quadra/conjunto/bloco no próprio nome do logradouro ("QNN 25 CONJUNTO B", "SQS 308 BLOCO C",
   // "QUADRA 37"), que a extração acima desmonta (quadra vira campo, bloco vira ruído). Aqui se
   // propõe a via com essas peças preservadas; geocodificar() só a usa se ela casar exato.
-  const { via: viaEstruturada, lote: loteCasa } = _viaEstruturada(base);
-  if (lote == null && loteCasa != null) lote = loteCasa;
+  const viaEstruturada = _viaEstruturada(base);
+  // "casa N" sai à parte: só é lote em endereço de quadra do DF, e isso só se sabe depois de
+  // achar a via no índice (geocodificar.js).
+  const mCasa = full.match(_RE_CASA);
+  const casa = mCasa ? normNum(mCasa[1]) : null;
 
-  return { tipo, via, viaCruzamento, quadra, lote, numero, km, viaSemNumero, numeroSemVirgula, viaInteira,
+  return { tipo, via, viaCruzamento, quadra, lote, casa, numero, km, viaSemNumero, numeroSemVirgula, viaInteira,
     viaRodovia, viaRodoviaSemNumero: viaRodovia && viaSemNumero ? `${tipo} ${viaSemNumero}` : null,
     viaEstruturada: viaEstruturada && viaEstruturada !== via ? viaEstruturada : null,
     literais: _literais(original, original.indexOf(",")), _pos: _depoisDaVirgula(cru, idxVirg, numeroPos) };
@@ -243,14 +246,18 @@ export function _literais(cru, idxVirg) {
   for (const [re, rep] of ABREV) expandido = expandido.replace(re, rep);
   const out = [], visto = new Set();
   // A terceira separa rótulo colado: "26QD 133" → "26 qd 133".
-  for (const texto of new Set([expandido, cruNorm, separarComplemento(expandido)])) {
+  const textos = [expandido, cruNorm, separarComplemento(expandido)];
+  // "QUADRA C Casa 2" sem vírgula: a leitura literal também é tentada sem a casa. Marcada, porque o texto
+  // inteiro ganha quando é nome de via ("Rua Alto da Casa 20").
+  const inteiros = new Set(textos);
+  for (const texto of new Set([...textos, ...textos.map(_semCasa)])) {
     const t = texto.replace(/\s+(?:s\s*\/\s*n|sn|sem numero)$/, "").split(" ").filter(Boolean);
     for (let k = Math.min(LITERAL_MAX_TIPO, t.length - 1); k >= 0; k--) {
       const via = extensoParaNumeral(t.slice(k).join(" "));
       const tp = k ? t.slice(0, k).join(" ") : null;
       if (!via || visto.has(tp + "|" + via)) continue;
       visto.add(tp + "|" + via);
-      out.push({ k, tp, via });
+      out.push(inteiros.has(texto) ? { k, tp, via } : { k, tp, via, semCasa: true });
     }
   }
   return out;
@@ -273,6 +280,17 @@ function _depoisDaVirgula(cru, idxVirg, numeroPos) {
   return pos;
 }
 
+// "casa 47", "cs 3", "casa n 20", "casa 20-a". "Rua Casa 20" também passa aqui, mas isso não muda nada
+// fora dos endereços de quadra.
+const _RE_CASA = /\b(?:casa|cs)\s*(?:n\s*)?0*([0-9]+(?:-?[a-z])?)\b/;
+const _RE_CASA_CLEAN = new RegExp(_RE_CASA, "g");
+
+// Tira da casa em diante, se antes dela sobrar tipo e nome.
+function _semCasa(texto) {
+  const i = texto.search(_RE_CASA);
+  return i > 0 && texto.slice(0, i).trim().includes(" ") ? texto.slice(0, i).trim() : texto;
+}
+
 const _ABREV_ESTRUTURA = [
   [/\b(?:conj|cj)\b/g, "conjunto"],
   [/\b(?:bl|blc)\b/g, "bloco"],
@@ -286,17 +304,13 @@ const _RE_UNIDADE = /\b(?:ap|apto|apartamento|sala|sl|loja|lj|andar|cobertura|ki
 // Tipos que fazem parte da chave estruturada ("quadra 37", "conjunto 5"); os outros saem do início.
 const _TIPO_ESTRUTURA = new Set(["conjunto", "quadra", "chacara", "setor", "area", "modulo"]);
 // Só propõe a via estruturada quando ela tem peça de estrutura seguida de identificador.
-const _RE_ESTRUTURA = /\b(?:quadra|conjunto|bloco|chacara|area especial|q[a-z]{1,3})\s+[0-9a-z]+\b/;
+export const _RE_ESTRUTURA = /\b(?:quadra|conjunto|bloco|chacara|area especial|q[a-z]{1,3})\s+[0-9a-z]+\b/;
 
 export function _viaEstruturada(base) {
   let b = base;
   for (const [re, rep] of _ABREV_ESTRUTURA) b = b.replace(re, rep);
-  // "casa N" no DF e em conjuntos é o lote; só vira lote quando o endereço não trouxe um.
-  let lote = null;
-  const mCasa = b.match(/\b(?:casa|cs)\s*0*([0-9]+[a-z]?)\b/);
-  if (mCasa) lote = normNum(mCasa[1]);
   b = b
-    .replace(/\b(?:casa|cs)\s*[0-9]+[a-z]?\b/g, " ")
+    .replace(_RE_CASA_CLEAN, " ")
     .replace(_RE_UNIDADE, " ")
     .replace(_RE_LOTE_CLEAN, " ")
     .replace(_RE_KM_CLEAN, " ")
@@ -310,5 +324,5 @@ export function _viaEstruturada(base) {
     tokens = tokens.slice(1);
   }
   const v = extensoParaNumeral(tokens.join(" ").trim());
-  return { via: _RE_ESTRUTURA.test(v) ? v : null, lote };
+  return _RE_ESTRUTURA.test(v) ? v : null;
 }

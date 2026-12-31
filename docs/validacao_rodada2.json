@@ -1,0 +1,37 @@
+{
+ "rodada": 2,
+ "bases": {
+  "anp": {
+   "nao_usados_no_desenvolvimento": 13378,
+   "elegiveis": 11363,
+   "sorteados": 1500,
+   "municipios": 390,
+   "ufs": 24,
+   "por_faixa": {
+    "mais500k": 372,
+    "100a500k": 241,
+    "20a100k": 469,
+    "ate20k": 418
+   },
+   "em_cidade_nova": 1133
+  },
+  "tse": {
+   "nao_usados_no_desenvolvimento": 46938,
+   "elegiveis": 36631,
+   "sorteados": 1500,
+   "municipios": 300,
+   "ufs": 25,
+   "por_faixa": {
+    "mais500k": 341,
+    "100a500k": 201,
+    "20a100k": 463,
+    "ate20k": 495
+   },
+   "em_cidade_nova": 1164
+  }
+ },
+ "sha256": "0ba7c70c64355e786bebb323426623be0105ace50dfef5a99a73a0f4f558d587",
+ "sha256_usadas": [
+  "4f811e915f5e88e997ddabeca2938fedeea66e803f0062c36cda87a9fa4d7cb9"
+ ]
+}

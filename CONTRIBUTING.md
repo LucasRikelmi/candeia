@@ -18,6 +18,7 @@ Só os campos listados em `esperado` são conferidos. Os campos possíveis são 
 | `via` | nome da via sem o tipo, minúsculo, sem acento, títulos por extenso | `doutor moraes` |
 | `numero` | número de porta (ou o km, em rodovia) | `"120"` |
 | `quadra`, `lote` | quadra e lote | `"21"`, `"4"` |
+| `casa` | número da casa dentro do endereço ("Rua X Casa 20"); não é lote nem número de porta | `"20"` |
 | `km` | quilômetro em rodovia ou ramal | `"12"` |
 | `viaCruzamento` | segunda via em "Rua X esquina com Rua Y" | `"2"` |
 | `viaSemNumero`, `numeroSemVirgula` | leitura alternativa quando o número vem colado no nome ("Avenida Brasil 1500") | `"brasil"`, `"1500"` |
