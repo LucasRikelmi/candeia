@@ -127,17 +127,22 @@ async function pontosDaOutraRua(geo, texto, municipio) {
 // campos: { rua, numero, complemento, bairro, cep, cruzamento }. `cruzamento` é a outra rua da esquina;
 // se as duas se encontram no índice, o ponto da opção é o da esquina. municipios: códigos do IBGE, do mais provável ao menos.
 export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPCOES, maxVias = MAX_VIAS } = {}) {
-  if (!municipios.length) return { perguntar: true, falta: "cidade", opcoes: [], total: 0 };
-  if (!campos.rua) return { perguntar: true, falta: "rua", opcoes: [], total: 0 };
+  if (!municipios.length) return { perguntar: true, falta: "cidade", opcoes: [], total: 0, foraDoIndice: [] };
+  if (!campos.rua) return { perguntar: true, falta: "rua", opcoes: [], total: 0, foraDoIndice: [] };
   let bairro = normalizeBase(campos.bairro || "");
   for (const [re, rep] of ABREV) bairro = bairro.replace(re, rep);
   bairro = bairro.replace(/^(?:lot|loteam) /, "loteamento ").replace(/^res /, "residencial ").replace(/^(?:conj|cj) /, "conjunto ");
   const cep = String(campos.cep || "").replace(/\D/g, "");
   const porta = [campos.numero === "sn" ? "S/N" : campos.numero, campos.complemento].filter(Boolean).join(" ");
   const comPorta = (rua) => rua + (porta ? ", " + porta : "");
-  const todas = [];
+  const todas = [], foraDoIndice = [];
   for (const [ordem, cod] of municipios.entries()) {
-    const { tipo, vias } = await geo.viasPossiveis(campos.rua, { municipio: cod, max: maxVias });
+    let achadas;
+    try { achadas = await geo.viasPossiveis(campos.rua, { municipio: cod, max: maxVias }); } catch (e) {
+      if (e?.codigo !== "municipio_fora_do_indice") throw e;
+      foraDoIndice.push(cod); continue;
+    }
+    const { tipo, vias } = achadas;
     // Sobrou texto no nome da rua ("rua 01 residencial aquarelle"): o motor sabe tirar. A via que ele
     // achar entra na lista. Sem número separado, o endereço vai a ele como foi escrito.
     let doMotor = null;
@@ -188,6 +193,7 @@ export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPC
   // Rua que não existe no bairro escrito, mas o CEP leva a ele: o motor aponta a região do CEP. Entra
   // como mais uma opção, marcada por `metodo: "cep"`, em vez de sumir.
   if (cep && !todas.some((o) => o.viaScore >= GATE_EXATO && o.bairroConfere)) for (const [ordem, cod] of municipios.entries()) {
+    if (foraDoIndice.includes(cod)) continue;
     const r = await geo.geocodificar(comPorta(campos.rua), { municipio: cod, bairro: campos.bairro, cep });
     if (r.metodo === "cep") todas.push({ municipio: cod, rua: null, bairros: [r.bairroIndexado].filter(Boolean), ceps: [cep], viaScore: 0, pontos: r.candidatosNaRua,
       coord: r.coord, raio: r.raio, metodo: "cep", numeroConfere: false, bairroConfere: r.bairroMatch, cruzamentoConfere: false, cepConfere: true, _ordem: ordem });
@@ -203,9 +209,9 @@ export async function listarOpcoes(geo, campos, { municipios = [], max = MAX_OPC
   const empata = (o) => (o.viaScore >= GATE_EXATO) === (m.viaScore >= GATE_EXATO) && o.bairroConfere === m.bairroConfere &&
     o.cepConfere === m.cepConfere && o.cruzamentoConfere === m.cruzamentoConfere && (o.numeroConfere || !m.numeroConfere);
   const duvida = unicas.filter(empata), perguntar = duvida.length > 1;
-  const falta = !m ? "rua" : !perguntar ? null : new Set(duvida.map((o) => o.municipio)).size > 1 ? "cidade" :
+  const falta = !m ? (foraDoIndice.length === municipios.length ? "cidade" : "rua") : !perguntar ? null : new Set(duvida.map((o) => o.municipio)).size > 1 ? "cidade" :
     new Set(duvida.map((o) => o.rua)).size > 1 && m.viaScore < GATE_EXATO ? "rua" : "bairro";
   const opcoes = [...duvida, ...unicas.filter((o) => !duvida.includes(o))].slice(0, max).map(({ _ordem, ...o }) => ({ ...o, empatada: duvida.length > 1 && duvida.some((d) => d.coord === o.coord) }));
-  return { perguntar: !m || perguntar, falta, opcoes, total: unicas.length, empatadas: duvida.length,
+  return { perguntar: !m || perguntar, falta, opcoes, total: unicas.length, empatadas: duvida.length, foraDoIndice,
     bairros: perguntar ? [...new Set(duvida.map((o) => o.bairros[0]).filter(Boolean))] : [] };
 }

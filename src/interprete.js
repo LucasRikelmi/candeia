@@ -108,6 +108,9 @@ export function carregarModelo({ mascara, escala, trans, pesos }) {
   return { mascara, escala, trans, pesos: a };
 }
 
+const LIGACAO = new Set(["da", "de", "do", "das", "dos"]);
+const temNome = (rua) => rua.split(" ").some((x) => !TIPOS_VIA.has(x) && !ABREV_TIPO.has(x) && !LIGACAO.has(x));
+
 function campos(s, r, municipios) {
   const trechos = {};
   for (let i = 0; i < r.length;) {
@@ -118,13 +121,25 @@ function campos(s, r, municipios) {
   }
   // Trechos repetidos do mesmo rótulo: vale o mais longo (o primeiro, no empate).
   const um = (k) => (trechos[k] || []).reduce((a, b) => (b.length > a.length ? b : a), []).join(" ");
+  const complemento = (trechos.K || []).map((x) => x.join(" ")).join(" ");
   let numero = (trechos.N || [[]])[0].filter((x) => /^\d/.test(x) || x === "sn").join(" ");
   if (!numero && /\bsem numero\b/.test(s.t.join(" "))) numero = "sn";
   const cidade = APELIDOS.get(um("C")) || um("C"), ufEscrita = um("U"), uf = ESTADOS.get(ufEscrita) || (UFS.has(ufEscrita) ? ufEscrita : "");
   const c = municipios && cidade ? separarLinha(`${cidade}${uf ? " " + uf : ""}`, { municipios }) : null;
-  const bairro = um("B");
-  return { rua: um("R"), numero, complemento: (trechos.K || []).map((x) => x.join(" ")).join(" "), bairro: ENCHIMENTO.test(bairro) ? "" : bairro, cidade, uf, cep: s.cep,
-    municipios: c ? c.municipios : [], evidenciaMunicipio: c ? c.evidenciaMunicipio : null };
+  const bairro = um("B"), rua = um("R");
+  // Cidade logo depois da rua, sem número, pontuação nem "em" entre as duas: pode ser o fim do nome ("Rua das
+  // Flores", "Avenida Belo Horizonte"). `inteira` é o nome com ela.
+  let inteira = null;
+  if (cidade && !uf) {
+    const alvo = um("C").split(" ").length, fim = r.findIndex((k, i) => ROTULOS[k] === "C" && r.slice(i, i + alvo).every((x) => x === k) && s.t.slice(i, i + alvo).join(" ") === um("C"));
+    let i = fim;
+    while (i > 0 && !s.p[i] && !PARA.has(s.t[i - 1]) && ROTULOS[r[i - 1]] !== "N") i--;
+    const ini = r.findIndex((k, q) => q >= i && q < fim && ROTULOS[k] === "R");
+    if (ini >= 0) inteira = s.t.slice(ini, fim + alvo).join(" ");
+  }
+  if (inteira && !temNome(rua)) return { rua: inteira, numero, complemento, bairro: "", cidade: "", uf, cep: s.cep, municipios: [], evidenciaMunicipio: null, inteira: null };
+  return { rua, numero, complemento, bairro: ENCHIMENTO.test(bairro) ? "" : bairro, cidade, uf, cep: s.cep,
+    municipios: c ? c.municipios : [], evidenciaMunicipio: c ? c.evidenciaMunicipio : null, inteira };
 }
 
 // Frase → campos, da leitura mais provável. Com `k` > 1, as k leituras distintas em `leituras`.
@@ -141,6 +156,7 @@ export function interpretar(texto, modelo, { municipios = null, k = 1 } = {}) {
 
 export const LEITURAS = 12;
 export const MAX_CIDADES = 3; // cidades diferentes consultadas por frase: cada uma é um download
+const VIA_COLADA = 0.97; // nota da rua que confirma cidade colada no nome dela
 const PESO_PERDA = 0.15, BONUS_REGRA = 0.1;
 
 const CRUS = /[\p{L}\p{M}\d]+/gu;
@@ -245,17 +261,25 @@ async function buscar(geo, texto, cruzamento, { modelo, municipios, municipio = 
     // Quem chama já sabe a cidade: nome de município sem UF no texto costuma ser bairro.
     else if (c.rua && dado) candidatas.push({ ...c, bairro: c.bairro || c.cidade, cidade: "", municipios: [dado], evidenciaMunicipio: "informado" });
   }
+  const primeira = candidatas.find((c) => c.evidenciaMunicipio === "uf") || candidatas.find((c) => !c.regra);
   let melhor = null;
+  const fora = new Set(g.foraDoIndice);
   for (const c of candidatas) {
     const novas = c.municipios.filter((x) => !abertas.has(x));
     if (novas.length && abertas.size && abertas.size + novas.length > MAX_CIDADES + 2) continue;
     novas.forEach((x) => abertas.add(x));
     const r = await listarOpcoes(geo, { ...c, cruzamento }, { municipios: c.municipios, max }), o = r.opcoes[0];
+    r.foraDoIndice.forEach((x) => fora.add(x));
+    // A leitura mais provável leva só a cidade que o índice não tem: outra leitura acharia a cidade errada.
+    if (c === primeira && r.foraDoIndice.length === c.municipios.length) { melhor = { nota: 0, c, r }; break; }
     const nota = ({ uf: 0.6, informado: 0.6, nome: 0.4 }[c.evidenciaMunicipio] || 0) + (c.regra ? BONUS_REGRA : 0) - c.perda * PESO_PERDA +
       (o ? o.viaScore + (o.bairroConfere ? 0.3 : c.bairro ? -0.1 : 0) + (o.numeroConfere ? 0.1 : 0) + (o.cepConfere ? 0.1 : 0) + (o.cruzamentoConfere ? 0.4 : 0) : -0.5) + (c.numero ? 0.05 : 0);
     if (!melhor || nota > melhor.nota) melhor = { nota, c, r };
   }
   const { rua = "", numero = "", complemento = "", bairro = "", cidade = "", uf = "", cep = "", municipios: cods = [] } = melhor?.c || lidas[0] || {};
+  // Sem outra confirmação, cidade colada no nome da rua é palpite: as opções ficam, mas a cidade é perguntada.
+  const o = melhor?.r.opcoes[0], incerta = o && !dado && melhor.c.inteira && !(o.viaScore >= VIA_COLADA || o.bairroConfere || o.cepConfere || o.cruzamentoConfere);
+  if (incerta) melhor.r = { ...melhor.r, perguntar: true, falta: "cidade", opcoes: melhor.r.opcoes.map((x, i) => ({ ...x, empatada: x.empatada || !i })) };
   return { campos: { rua, numero, complemento, bairro, cidade, uf, cep, cruzamento, municipios: cods }, _nota: melhor ? melhor.nota : -Infinity, leitura: melhor ? (melhor.c.regra ? "regras" : "modelo") : null,
-    ...(melhor?.r || await listarOpcoes(geo, { rua }, { municipios: [] })) };
+    ...(melhor?.r || await listarOpcoes(geo, { rua }, { municipios: [] })), foraDoIndice: [...fora] };
 }
