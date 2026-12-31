@@ -19,7 +19,7 @@
   (function () {
     var r = document.documentElement; r.classList.add("js");
     var c = document.cookie.match(/(?:^|; )tema=(light|dark)/);
-    if (c) r.dataset.theme = c[1];
+    if (c) r.dataset.theme = c[1] === "dark" && /(?:^|; )candeia=1/.test(document.cookie) ? "candeia" : c[1];
   })();
 </script>
 <link rel="icon" href="../pipeline/pagina/favicon.svg" type="image/svg+xml">
